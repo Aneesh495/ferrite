@@ -1,0 +1,40 @@
+name: Verify Ferrite
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test and install the server
+        run: ./gradlew --no-daemon test installDist
+      - name: Start the installed server outside the checkout
+        run: |
+          work=$(mktemp -d)
+          app="$PWD/build/install/ferrite/bin/ferrite"
+          cd "$work"
+          "$app" --data-dir ./data --http-port 18086 --reactor-port 19091 >server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18086/health >health.json; then
+              grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' health.json
+              test -d data
+              exit
+            fi
+            sleep 1
+          done
+          cat server.log
+          exit 1
