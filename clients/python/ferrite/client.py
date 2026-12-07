@@ -91,7 +91,9 @@ class FerriteClient:
         self.write_line(point.to_line_protocol())
 
     def write_points(self, points: List[Point]) -> None:
-        """Writes a batch of points."""
+        """Writes a batch of points; an empty batch is a no-op."""
+        if not points:
+            return
         payload = "\n".join(p.to_line_protocol() for p in points) + "\n"
         self.write_line(payload)
 
