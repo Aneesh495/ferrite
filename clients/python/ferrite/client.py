@@ -77,7 +77,8 @@ class FerriteClient:
     def __init__(self, host: str = "127.0.0.1", http_port: int = 8086, timeout_sec: float = 10.0):
         self.host = host
         self.http_port = http_port
-        self.base_url = f"http://{host}:{http_port}"
+        url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        self.base_url = f"http://{url_host}:{http_port}"
         self.timeout = timeout_sec
 
     def __enter__(self) -> "FerriteClient":
