@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from ferrite.client import Point
+from ferrite.client import FerriteClient, Point
 
 
 class TestPoint(unittest.TestCase):
@@ -33,6 +33,18 @@ class TestPoint(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             Point("empty").to_line_protocol()
+
+
+class TestClient(unittest.TestCase):
+
+    def test_url_host_formatting(self):
+        for host, authority in (("127.0.0.1", "127.0.0.1"),
+                                ("localhost", "localhost"),
+                                ("::1", "[::1]"),
+                                ("[::1]", "[::1]")):
+            with self.subTest(host=host):
+                self.assertEqual(FerriteClient(host, 9000).base_url,
+                                 f"http://{authority}:9000")
 
 
 if __name__ == "__main__":
