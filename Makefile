@@ -10,7 +10,8 @@ test:
 
 clean:
 	./gradlew clean
-	rm -rf data tmp
+	# data is the default persistent database directory.
+	rm -rf tmp
 
 run: build
 	./gradlew run
