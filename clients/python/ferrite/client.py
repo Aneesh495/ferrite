@@ -108,7 +108,9 @@ class FerriteClient:
                 if resp.status not in (200, 204):
                     raise RuntimeError(f"Write failed with HTTP {resp.status}")
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"Write failed: {e.read().decode('utf-8')}") from e
+            with e:
+                message = e.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Write failed: {message}") from e
 
     def query(self, metric: str, from_ms: int = 0, to_ms: Optional[int] = None) -> Dict:
         """Queries raw metric points within a time range."""

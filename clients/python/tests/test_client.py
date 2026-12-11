@@ -2,9 +2,12 @@
 Unit tests for the Ferrite Python SDK.
 """
 
+import io
 import os
 import sys
 import unittest
+import urllib.error
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -36,6 +39,18 @@ class TestPoint(unittest.TestCase):
 
 
 class TestClient(unittest.TestCase):
+
+    def test_write_preserves_proxy_error_and_closes_response(self):
+        body = io.BytesIO(b"upstream caf\xe9 unavailable")
+        failure = urllib.error.HTTPError(
+            "http://127.0.0.1:8086/write", 503, "Unavailable", {}, body
+        )
+        with patch("ferrite.client.urllib.request.urlopen", side_effect=failure):
+            with self.assertRaisesRegex(RuntimeError, r"Write failed: upstream .* unavailable") as caught:
+                FerriteClient().write_line("temperature value=20i")
+        self.assertIs(caught.exception.__cause__, failure)
+        self.assertEqual(caught.exception.__cause__.code, 503)
+        self.assertTrue(body.closed)
 
     def test_url_host_formatting(self):
         for host, authority in (("127.0.0.1", "127.0.0.1"),
