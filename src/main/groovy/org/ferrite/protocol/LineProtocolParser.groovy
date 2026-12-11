@@ -78,6 +78,7 @@ class LineProtocolParser {
         // Parse fields
         List<String> fieldTokens = splitUnescaped(fieldsPart, ',' as char)
         double primaryValue = 0.0d
+        boolean hasPrimaryValue = false
         Map<String, Object> auxFields = new HashMap<String, Object>()
 
         for (String fieldToken : fieldTokens) {
@@ -87,8 +88,9 @@ class LineProtocolParser {
                 String rawVal = fieldToken.substring(eqIdx + 1)
                 Object parsedVal = parseFieldValue(rawVal)
 
-                if (fieldKey.equals("value") || primaryValue == 0.0d && parsedVal instanceof Number) {
+                if (parsedVal instanceof Number && (fieldKey.equals("value") || !hasPrimaryValue)) {
                     primaryValue = ((Number) parsedVal).doubleValue()
+                    hasPrimaryValue = true
                 }
                 auxFields.put(fieldKey, parsedVal)
             }
