@@ -71,6 +71,18 @@ cpu_load,host=srv-01,region=us-east value=45.5 ${(baseTs + 2000L) * 1_000_000L}
         queryResult.contains("\"value\":45.5")
     }
 
+    def "An explicit zero remains the primary value alongside numeric auxiliary fields"() {
+        given:
+        long stamp = 1700000020000L
+
+        when:
+        client.write("water_level,host=srv-01 value=0i,samples=7i ${stamp * 1_000_000L}").get()
+        String result = client.query("water_level", stamp - 1000L, stamp + 1000L).get()
+
+        then:
+        result.contains("\"value\":0.0")
+    }
+
     def "Server should compute windowed aggregations via HTTP query API"() {
         given: "time series with known values"
         long startTs = 1700000010000L
