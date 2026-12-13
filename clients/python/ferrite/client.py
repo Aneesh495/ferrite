@@ -4,6 +4,7 @@ Provides both HTTP REST and native binary TCP socket communication.
 """
 
 import json
+import math
 import socket
 import struct
 import time
@@ -61,6 +62,8 @@ class Point:
             elif isinstance(v, int):
                 field_pairs.append(f"{k}={v}i")
             elif isinstance(v, float):
+                if not math.isfinite(v):
+                    raise ValueError(f"Field {k!r} requires a finite reading")
                 field_pairs.append(f"{k}={v}")
             else:
                 field_pairs.append(f'{k}="{v}"')

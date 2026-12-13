@@ -30,6 +30,19 @@ class TestPoint(unittest.TestCase):
         self.assertIn("value=82.5", lp)
         self.assertTrue(lp.endswith("1700000000000000000"))
 
+    def test_non_finite_measurement_never_posts_as_a_reading(self):
+        with patch("ferrite.client.urllib.request.urlopen") as send:
+            for reading in (float("nan"), float("inf"), float("-inf")):
+                with self.subTest(reading=reading):
+                    point = Point("temperature").field("value", reading)
+                    with self.assertRaisesRegex(ValueError, "finite"):
+                        FerriteClient().write_point(point)
+            send.assert_not_called()
+
+    def test_finite_negative_zero_is_not_an_invalid_reading(self):
+        self.assertEqual(Point("temperature").field("value", -0.0).to_line_protocol(),
+                         "temperature value=-0.0")
+
     def test_validation(self):
         with self.assertRaises(ValueError):
             Point("")
