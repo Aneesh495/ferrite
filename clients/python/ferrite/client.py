@@ -113,6 +113,9 @@ class FerriteClient:
         except urllib.error.HTTPError as e:
             with e:
                 message = e.read().decode("utf-8", errors="replace")
+            if not message.strip():
+                detail = f": {e.reason}" if e.reason else ""
+                message = f"HTTP {e.code}{detail}"
             raise RuntimeError(f"Write failed: {message}") from e
 
     def query(self, metric: str, from_ms: int = 0, to_ms: Optional[int] = None) -> Dict:

@@ -65,6 +65,17 @@ class TestClient(unittest.TestCase):
         self.assertEqual(caught.exception.__cause__.code, 503)
         self.assertTrue(body.closed)
 
+    def test_write_preserves_status_when_the_proxy_sends_an_empty_body(self):
+        body = io.BytesIO(b"  \n")
+        failure = urllib.error.HTTPError(
+            "http://127.0.0.1:8086/write", 503, "Service Unavailable", {}, body
+        )
+        with patch("ferrite.client.urllib.request.urlopen", side_effect=failure):
+            with self.assertRaisesRegex(RuntimeError, r"HTTP 503: Service Unavailable") as caught:
+                FerriteClient().write_line("temperature value=20i")
+        self.assertIs(caught.exception.__cause__, failure)
+        self.assertTrue(body.closed)
+
     def test_url_host_formatting(self):
         for host, authority in (("127.0.0.1", "127.0.0.1"),
                                 ("localhost", "localhost"),
