@@ -164,7 +164,9 @@ document.addEventListener("DOMContentLoaded", () => {
     setInterval(updateMetrics, 500);
 
     // --- Query Console Handler ---
+    let latestQuery = 0;
     runQueryBtn.addEventListener("click", () => {
+        const query = ++latestQuery;
         const metric = document.getElementById("query-metric").value.trim() || "cpu_load";
         const windowVal = document.getElementById("query-window").value;
         const aggVal = document.getElementById("query-agg").value;
@@ -179,9 +181,11 @@ document.addEventListener("DOMContentLoaded", () => {
         fetch(url)
             .then(res => res.json())
             .then(data => {
+                if (query !== latestQuery) return;
                 queryOutput.textContent = JSON.stringify(data, null, 2);
             })
-            .catch(err => {
+            .catch(() => {
+                if (query !== latestQuery) return;
                 // Generate demo sample data if offline
                 const now = Date.now();
                 const demo = {
