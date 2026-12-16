@@ -71,7 +71,8 @@ test('only the newest dashboard query updates the result', { timeout: 75_000 }, 
                         await page.waitForFunction(() => document.body.dataset.finishedQuery === 'broken');
                         const fallback = JSON.parse(await output.textContent());
                         assert.equal(fallback.metric, 'broken');
-                        assert.equal(fallback.aggregation, 'RAW');
+                        assert.equal(fallback.aggregation, 'AVG');
+                        assert.equal(fallback.window, '5s');
                         assert.ok(fallback.points.length > 0);
                     } finally {
                         releaseSlow();
