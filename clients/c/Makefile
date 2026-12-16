@@ -21,3 +21,11 @@ $(EXAMPLE): example.c $(LIB)
 
 clean:
 	rm -rf src/*.o $(LIB) bin
+
+.PHONY: all clean test
+test: bin/test_connect
+	./bin/test_connect
+
+bin/test_connect: tests/test_connect.c $(LIB)
+	mkdir -p bin
+	$(CC) $(CFLAGS) $< -L. -lferrite -o $@
