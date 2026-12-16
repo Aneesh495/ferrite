@@ -11,8 +11,8 @@ extern "C" {
 typedef struct ferrite_client ferrite_client_t;
 
 /**
- * Creates and connects a Ferrite client to the specified host and port.
- * Returns NULL on connection failure.
+ * Creates a Ferrite client for the specified host and TCP port (1-65535).
+ * Connections open on request. Returns NULL for invalid arguments or allocation failure.
  */
 ferrite_client_t* ferrite_connect(const char* host, int port);
 

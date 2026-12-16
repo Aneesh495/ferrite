@@ -22,7 +22,7 @@ static int64_t current_time_ms(void) {
 }
 
 ferrite_client_t* ferrite_connect(const char* host, int port) {
-    if (!host || port <= 0) return NULL;
+    if (!host || port <= 0 || port > UINT16_MAX) return NULL;
 
     ferrite_client_t* client = (ferrite_client_t*)calloc(1, sizeof(ferrite_client_t));
     if (!client) return NULL;

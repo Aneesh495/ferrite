@@ -20,6 +20,8 @@ jobs:
           java-version: '21'
       - name: Test the Python SDK
         run: python3 -m unittest discover -s clients/python/tests
+      - name: Test the C SDK
+        run: make -C clients/c test
       - name: Test and install the server
         run: ./gradlew --no-daemon test installDist
       - name: Start the installed server outside the checkout
