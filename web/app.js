@@ -165,7 +165,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // --- Query Console Handler ---
     let latestQuery = 0;
-    runQueryBtn.addEventListener("click", () => {
+    runQueryBtn.addEventListener("click", async () => {
         const query = ++latestQuery;
         const metric = document.getElementById("query-metric").value.trim() || "cpu_load";
         const windowVal = document.getElementById("query-window").value;
@@ -178,31 +178,36 @@ document.addEventListener("DOMContentLoaded", () => {
             url += `&window=${windowVal}&agg=${aggVal}`;
         }
 
-        fetch(url)
-            .then(res => res.json())
-            .then(data => {
-                if (query !== latestQuery) return;
-                queryOutput.textContent = JSON.stringify(data, null, 2);
-            })
-            .catch(() => {
-                if (query !== latestQuery) return;
-                // Generate demo sample data if offline
-                const now = Date.now();
-                const demo = {
-                    metric: metric,
-                    aggregation: windowVal !== "none" ? aggVal.toUpperCase() : "RAW",
-                    window: windowVal,
-                    samplesScanned: 15420,
-                    executionTimeMs: 1.42,
-                    points: [
-                        { timestamp: now - 15000, value: 42.18 },
-                        { timestamp: now - 10000, value: 48.95 },
-                        { timestamp: now - 5000, value: 44.30 },
-                        { timestamp: now, value: 46.12 }
-                    ]
-                };
-                queryOutput.textContent = JSON.stringify(demo, null, 2);
-            });
+        try {
+            const response = await fetch(url);
+            if (query !== latestQuery) return;
+            if (!response.ok) {
+                queryOutput.textContent = `Query failed (HTTP ${response.status}).`;
+                return;
+            }
+            const data = await response.json();
+            if (query !== latestQuery) return;
+            queryOutput.textContent = JSON.stringify(data, null, 2);
+        } catch {
+            if (query !== latestQuery) return;
+            // Generate demo sample data if offline
+            const now = Date.now();
+            const demo = {
+                source: "simulated demo",
+                metric: metric,
+                aggregation: windowVal !== "none" ? aggVal.toUpperCase() : "RAW",
+                window: windowVal,
+                samplesScanned: 15420,
+                executionTimeMs: 1.42,
+                points: [
+                    { timestamp: now - 15000, value: 42.18 },
+                    { timestamp: now - 10000, value: 48.95 },
+                    { timestamp: now - 5000, value: 44.30 },
+                    { timestamp: now, value: 46.12 }
+                ]
+            };
+            queryOutput.textContent = JSON.stringify(demo, null, 2);
+        }
     });
 
     renderTelemetryChart();
