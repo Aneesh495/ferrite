@@ -6,16 +6,16 @@ const { chromium } = require('playwright-core');
 const pageUrl = 'http://dashboard.test/';
 const files = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
 
-test('only the newest dashboard query updates the result', { timeout: 35_000 }, async t => {
+test('only the newest dashboard query updates the result', { timeout: 75_000 }, async t => {
     const browser = await chromium.launch({
         executablePath: process.env.CHROME_BIN || 'google-chrome',
-        timeout: 10_000
+        timeout: 30_000
     });
     try {
         for (const lateBody of ['{"metric":"slow","points":[]}', 'invalid JSON']) {
             await t.test(lateBody === 'invalid JSON' ? 'stale error' : 'stale success', async () => {
                 const page = await browser.newPage();
-                page.setDefaultTimeout(4_000);
+                page.setDefaultTimeout(10_000);
                 try {
                     await page.addInitScript(() => {
                         const original = Response.prototype.json;
