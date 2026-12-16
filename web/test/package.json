@@ -1,6 +1,6 @@
 {
   "name": "ferrite-dashboard-tests",
   "private": true,
-  "scripts": { "test": "node --test query-order.test.cjs" },
+  "scripts": { "test": "node --test query-feedback.test.cjs query-order.test.cjs" },
   "devDependencies": { "playwright-core": "1.56.1" }
 }

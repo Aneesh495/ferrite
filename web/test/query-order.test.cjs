@@ -47,6 +47,7 @@ test('only the newest dashboard query updates the result', { timeout: 75_000 }, 
                                 return route.fulfill({ contentType: 'application/json', body: lateBody });
                             }
                             if (metric === 'broken') return route.fulfill({ body: 'invalid JSON' });
+                            if (metric === 'unavailable') return route.fulfill({ status: 503, body: 'offline' });
                             return route.fulfill({ json: { metric, points: [] } });
                         });
                         await page.goto(pageUrl);
@@ -70,10 +71,14 @@ test('only the newest dashboard query updates the result', { timeout: 75_000 }, 
                         await submit('broken');
                         await page.waitForFunction(() => document.body.dataset.finishedQuery === 'broken');
                         const fallback = JSON.parse(await output.textContent());
+                        assert.equal(fallback.source, 'simulated demo');
                         assert.equal(fallback.metric, 'broken');
                         assert.equal(fallback.aggregation, 'AVG');
                         assert.equal(fallback.window, '5s');
                         assert.ok(fallback.points.length > 0);
+
+                        await submit('unavailable');
+                        await page.waitForFunction(() => document.querySelector('#query-output').textContent === 'Query failed (HTTP 503).');
                     } finally {
                         releaseSlow();
                     }
