@@ -180,9 +180,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         try {
             const response = await fetch(url);
-            if (query !== latestQuery) return;
             if (!response.ok) {
-                queryOutput.textContent = `Query failed (HTTP ${response.status}).`;
+                if (query === latestQuery) {
+                    queryOutput.textContent = `Query failed (HTTP ${response.status}).`;
+                }
                 return;
             }
             const data = await response.json();
