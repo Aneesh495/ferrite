@@ -76,6 +76,28 @@ class TestClient(unittest.TestCase):
         self.assertIs(caught.exception.__cause__, failure)
         self.assertTrue(body.closed)
 
+    def test_json_clients_reject_invalid_success_envelopes(self):
+        client = FerriteClient()
+        for path, call in (
+            ("/query", lambda: client.query("temperature", 0, 1)),
+            ("/query", lambda: client.query_windowed("temperature", "1m")),
+            ("/health", client.health),
+        ):
+            with patch("ferrite.client.urllib.request.urlopen") as send:
+                response = send.return_value.__enter__.return_value
+                response.read.return_value = b'{"points":[]}'
+                self.assertEqual(call(), {"points": []})
+                for body, detail in (
+                    (b'[]', "expected a JSON object"),
+                    (b'null', "expected a JSON object"),
+                    (b'<html>', "invalid UTF-8 or JSON"),
+                    (bytes([255]), "invalid UTF-8 or JSON"),
+                ):
+                    with self.subTest(path=path, call=call, body=body):
+                        response.read.return_value = body
+                        with self.assertRaisesRegex(RuntimeError, f"{path}: {detail}"):
+                            call()
+
     def test_url_host_formatting(self):
         for host, authority in (("127.0.0.1", "127.0.0.1"),
                                 ("localhost", "localhost"),
