@@ -39,6 +39,21 @@ class TestPoint(unittest.TestCase):
                         FerriteClient().write_point(point)
             send.assert_not_called()
 
+    def test_signed_int64_field_range_is_checked_before_writing_a_batch(self):
+        limit = 2**63
+        with patch("ferrite.client.urllib.request.urlopen") as send:
+            for reading in (-limit - 1, limit):
+                with self.subTest(reading=reading):
+                    with self.assertRaisesRegex(ValueError, "signed 64-bit"):
+                        FerriteClient().write_points([
+                            Point("packets").field("count", 1),
+                            Point("packets").field("count", reading),
+                        ])
+            send.assert_not_called()
+        for reading in (-limit, limit - 1):
+            self.assertEqual(Point("packets").field("count", reading).to_line_protocol(),
+                             f"packets count={reading}i")
+
     def test_finite_negative_zero_is_not_an_invalid_reading(self):
         self.assertEqual(Point("temperature").field("value", -0.0).to_line_protocol(),
                          "temperature value=-0.0")
