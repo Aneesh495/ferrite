@@ -118,32 +118,33 @@ class FerriteClient:
                 message = f"HTTP {e.code}{detail}"
             raise RuntimeError(f"Write failed: {message}") from e
 
+    def _get_json_object(self, path: str, *, query: str = "") -> Dict:
+        url = f"{self.base_url}{path}" + (f"?{query}" if query else "")
+        req = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            try:
+                body = json.loads(resp.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise RuntimeError(f"{path}: invalid UTF-8 or JSON") from error
+        if not isinstance(body, dict):
+            raise RuntimeError(f"{path}: expected a JSON object")
+        return body
+
     def query(self, metric: str, from_ms: int = 0, to_ms: Optional[int] = None) -> Dict:
         """Queries raw metric points within a time range."""
         if to_ms is None:
             to_ms = int(time.time() * 1000)
         params = urllib.parse.urlencode({"metric": metric, "from": from_ms, "to": to_ms})
-        url = f"{self.base_url}/query?{params}"
-        req = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            body = resp.read().decode("utf-8")
-            return json.loads(body)
+        return self._get_json_object("/query", query=params)
 
     def query_windowed(self, metric: str, window: str, aggregate: str = "avg") -> Dict:
         """Queries windowed aggregate rollups."""
         params = urllib.parse.urlencode({"metric": metric, "window": window, "agg": aggregate})
-        url = f"{self.base_url}/query?{params}"
-        req = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            body = resp.read().decode("utf-8")
-            return json.loads(body)
+        return self._get_json_object("/query", query=params)
 
     def health(self) -> Dict:
         """Checks node health and storage stats."""
-        url = f"{self.base_url}/health"
-        req = urllib.request.Request(url, method="GET")
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        return self._get_json_object("/health")
 
     def metrics(self) -> str:
         """Fetches Prometheus exposition metrics."""
