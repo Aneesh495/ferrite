@@ -60,6 +60,8 @@ class Point:
             if isinstance(v, bool):
                 field_pairs.append(f"{k}={'t' if v else 'f'}")
             elif isinstance(v, int):
+                if not -(2**63) <= v < 2**63:
+                    raise ValueError(f"Field {k!r} requires a signed 64-bit integer")
                 field_pairs.append(f"{k}={v}i")
             elif isinstance(v, float):
                 if not math.isfinite(v):
