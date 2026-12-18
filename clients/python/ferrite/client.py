@@ -72,6 +72,8 @@ class Point:
         buf += " " + ",".join(field_pairs)
 
         if self.timestamp_ns is not None:
+            if not -(2**63) <= self.timestamp_ns < 2**63:
+                raise ValueError("Timestamp requires a signed 64-bit integer")
             buf += f" {self.timestamp_ns}"
         return buf
 

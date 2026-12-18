@@ -54,6 +54,22 @@ class TestPoint(unittest.TestCase):
             self.assertEqual(Point("packets").field("count", reading).to_line_protocol(),
                              f"packets count={reading}i")
 
+    def test_timestamps_must_fit_wire_integer_before_posting(self):
+        limit = 2**63
+        with patch("ferrite.client.urllib.request.urlopen") as send:
+            send.return_value.__enter__.return_value.status = 204
+            for point in (
+                Point("tick").field("value", 1).time_ns(limit),
+                Point("tick").field("value", 1).time_ns(-limit - 1),
+                Point("tick").field("value", 1).time(limit // 1_000_000 + 1),
+            ):
+                with self.assertRaisesRegex(ValueError, "Timestamp.*signed 64-bit"):
+                    FerriteClient().write_point(point)
+            send.assert_not_called()
+        for timestamp in (-limit, limit - 1):
+            self.assertTrue(Point("tick").field("value", 1).time_ns(timestamp)
+                            .to_line_protocol().endswith(f" {timestamp}"))
+
     def test_finite_negative_zero_is_not_an_invalid_reading(self):
         self.assertEqual(Point("temperature").field("value", -0.0).to_line_protocol(),
                          "temperature value=-0.0")
