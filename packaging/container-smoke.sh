@@ -2,25 +2,43 @@
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-test -x "$root/build/install/ferrite/bin/ferrite"
+registry_image=""
+if (( $# == 2 )) && [[ "$1" == --registry-image ]] &&
+   [[ "$2" =~ ^ghcr[.]io/aneesh495/ferrite-server@sha256:[a-f0-9]{64}$ ]]; then
+  registry_image="$2"
+elif (( $# != 0 )); then
+  echo "Usage: $0 [--registry-image ghcr.io/aneesh495/ferrite-server@sha256:<64 lowercase hex digits>]" >&2
+  exit 2
+fi
+if [[ -z "$registry_image" ]]; then
+  test -x "$root/build/install/ferrite/bin/ferrite"
+fi
 tmp="$(mktemp -d)"
 suffix="${tmp##*.}"
 name="ferrite-smoke-${suffix,,}"
-image="ferrite-container-smoke:${suffix,,}"
+local_image="ferrite-container-smoke:${suffix,,}"
+image="${registry_image:-$local_image}"
 volume="$name-data"
 cleanup() {
   local status=$?
   if (( status != 0 )); then docker logs "$name" 2>&1 || true; fi
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker volume rm "$volume" >/dev/null 2>&1 || true
-  docker image rm "$image" >/dev/null 2>&1 || true
+  if [[ -z "$registry_image" ]]; then docker image rm "$local_image" >/dev/null 2>&1 || true; fi
   rm -rf -- "$tmp"
   return "$status"
 }
 trap cleanup EXIT
-cp -- "$root/packaging/Dockerfile" "$root/LICENSE" "$tmp/"
-cp -R -- "$root/build/install/ferrite" "$tmp/distribution"
-docker build --pull --tag "$image" "$tmp"
+if [[ -n "$registry_image" ]]; then
+  # An isolated CLI config prevents a saved registry login or credential helper
+  # from making a private image appear publicly pullable.
+  mkdir "$tmp/docker-config"
+  docker --config "$tmp/docker-config" pull "$image"
+else
+  cp -- "$root/packaging/Dockerfile" "$root/LICENSE" "$tmp/"
+  cp -R -- "$root/build/install/ferrite" "$tmp/distribution"
+  docker build --pull --tag "$local_image" "$tmp"
+fi
 test "$(docker image inspect --format '{{.Config.User}}' "$image")" = 10001:10001
 docker volume create "$volume" >/dev/null
 
