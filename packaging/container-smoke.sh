@@ -3,28 +3,32 @@ set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 registry_image=""
+local_preview=""
 if (( $# == 2 )) && [[ "$1" == --registry-image ]] &&
    [[ "$2" =~ ^ghcr[.]io/aneesh495/ferrite-server@sha256:[a-f0-9]{64}$ ]]; then
   registry_image="$2"
+elif (( $# == 2 )) && [[ "$1" == --local-image ]] &&
+     [[ "$2" =~ ^ferrite-preview:[0-9]+[.][0-9]+[.][0-9]+-preview[.][0-9]+[.][0-9]+$ ]]; then
+  local_preview="$2"
 elif (( $# != 0 )); then
-  echo "Usage: $0 [--registry-image ghcr.io/aneesh495/ferrite-server@sha256:<64 lowercase hex digits>]" >&2
+  echo "Usage: $0 [--registry-image ghcr.io/aneesh495/ferrite-server@sha256:<64 lowercase hex digits> | --local-image ferrite-preview:<version>-preview.<run>.<attempt>]" >&2
   exit 2
 fi
-if [[ -z "$registry_image" ]]; then
+if [[ -z "$registry_image" && -z "$local_preview" ]]; then
   test -x "$root/build/install/ferrite/bin/ferrite"
 fi
 tmp="$(mktemp -d)"
 suffix="${tmp##*.}"
 name="ferrite-smoke-${suffix,,}"
 local_image="ferrite-container-smoke:${suffix,,}"
-image="${registry_image:-$local_image}"
+image="${registry_image:-${local_preview:-$local_image}}"
 volume="$name-data"
 cleanup() {
   local status=$?
   if (( status != 0 )); then docker logs "$name" 2>&1 || true; fi
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker volume rm "$volume" >/dev/null 2>&1 || true
-  if [[ -z "$registry_image" ]]; then docker image rm "$local_image" >/dev/null 2>&1 || true; fi
+  if [[ -z "$registry_image" && -z "$local_preview" ]]; then docker image rm "$local_image" >/dev/null 2>&1 || true; fi
   rm -rf -- "$tmp"
   return "$status"
 }
@@ -35,7 +39,7 @@ if [[ -n "$registry_image" ]]; then
   mkdir "$tmp/docker-config"
   printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$tmp/docker-config/config.json"
   env -u DOCKER_AUTH_CONFIG docker --config "$tmp/docker-config" pull "$image"
-else
+elif [[ -z "$local_preview" ]]; then
   cp -- "$root/packaging/Dockerfile" "$root/LICENSE" "$tmp/"
   cp -R -- "$root/build/install/ferrite" "$tmp/distribution"
   docker build --pull --tag "$local_image" "$tmp"
