@@ -5,6 +5,7 @@ Provides both HTTP REST and native binary TCP socket communication.
 
 import json
 import math
+import operator
 import socket
 import struct
 import time
@@ -12,6 +13,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Dict, List, Optional, Union
+
+
+def _integer_timestamp(value: int) -> int:
+    if isinstance(value, bool):
+        raise TypeError("Point requires an integer timestamp, not a boolean")
+    try:
+        return operator.index(value)
+    except TypeError as error:
+        raise TypeError("Point requires an integer timestamp") from error
 
 
 class Point:
@@ -37,12 +47,12 @@ class Point:
 
     def time(self, timestamp_ms: int) -> "Point":
         """Sets point timestamp in epoch milliseconds."""
-        self.timestamp_ns = int(timestamp_ms * 1_000_000)
+        self.timestamp_ns = _integer_timestamp(timestamp_ms) * 1_000_000
         return self
 
     def time_ns(self, timestamp_ns: int) -> "Point":
         """Sets point timestamp in epoch nanoseconds."""
-        self.timestamp_ns = int(timestamp_ns)
+        self.timestamp_ns = _integer_timestamp(timestamp_ns)
         return self
 
     def to_line_protocol(self) -> str:
