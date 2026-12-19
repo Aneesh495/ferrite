@@ -28,6 +28,7 @@ bash packaging/container-smoke.sh --registry-image \
 ```
 
 The CLI requires an immutable digest under the expected package name. It pulls
-with a fresh Docker config and runs that digest through the same unprivileged
+using an explicit empty registry auth entry, without Docker's environment
+auth override, and runs that digest through the same unprivileged
 HTTP and named-volume recovery checks. This command is a verification gate; it
 does not create a package or change visibility.
