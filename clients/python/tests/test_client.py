@@ -70,6 +70,21 @@ class TestPoint(unittest.TestCase):
             self.assertTrue(Point("tick").field("value", 1).time_ns(timestamp)
                             .to_line_protocol().endswith(f" {timestamp}"))
 
+    def test_point_timestamps_require_integers_in_the_declared_unit(self):
+        for setter in ("time", "time_ns"):
+            for invalid in (1.5, True, "13"):
+                with self.subTest(setter=setter, value=invalid):
+                    with self.assertRaisesRegex(TypeError, "integer timestamp"):
+                        getattr(Point("tick").field("value", 1), setter)(invalid)
+
+    def test_millisecond_conversion_uses_unbounded_integer_arithmetic(self):
+        class FixedWidthInt(int):
+            def __mul__(self, value):
+                return 0  # Emulate an external scalar that wraps on multiplication.
+
+        point = Point("tick").field("value", 1).time(FixedWidthInt(42))
+        self.assertTrue(point.to_line_protocol().endswith(" 42000000"))
+
     def test_finite_negative_zero_is_not_an_invalid_reading(self):
         self.assertEqual(Point("temperature").field("value", -0.0).to_line_protocol(),
                          "temperature value=-0.0")
