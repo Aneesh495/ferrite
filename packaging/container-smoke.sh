@@ -30,10 +30,11 @@ cleanup() {
 }
 trap cleanup EXIT
 if [[ -n "$registry_image" ]]; then
-  # An isolated CLI config prevents a saved registry login or credential helper
-  # from making a private image appear publicly pullable.
+  # An explicit empty registry entry also prevents Docker from auto-selecting
+  # a default native credential helper when it finds no auth configuration.
   mkdir "$tmp/docker-config"
-  docker --config "$tmp/docker-config" pull "$image"
+  printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$tmp/docker-config/config.json"
+  env -u DOCKER_AUTH_CONFIG docker --config "$tmp/docker-config" pull "$image"
 else
   cp -- "$root/packaging/Dockerfile" "$root/LICENSE" "$tmp/"
   cp -R -- "$root/build/install/ferrite" "$tmp/distribution"

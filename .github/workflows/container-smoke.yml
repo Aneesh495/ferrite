@@ -23,5 +23,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - run: bash packaging/registry-config-test.sh
       - run: ./gradlew --no-daemon installDist
       - run: bash packaging/container-smoke.sh
