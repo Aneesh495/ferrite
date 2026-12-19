@@ -1,0 +1,113 @@
+name: Ferrite container package
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/container-package.yml'
+      - 'packaging/**'
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [dry-run, publish-preview, verify-public]
+        default: dry-run
+      revision:
+        type: string
+        description: Exact current main commit for publish-preview
+        required: false
+      digest:
+        type: string
+        description: Full sha256 digest for verify-public
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ferrite-container-package
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (inputs.operation == 'dry-run' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash packaging/registry-config-test.sh
+      - run: ./gradlew --no-daemon installDist
+      - run: bash packaging/build-preview.sh
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  publish-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'publish-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Require the explicitly selected revision
+        env:
+          REQUESTED_REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$REQUESTED_REVISION" = "$GITHUB_SHA"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: ./gradlew --no-daemon installDist
+      - run: bash packaging/build-preview.sh
+        id: preview
+        env:
+          CANDIDATE_SHA: ${{ github.sha }}
+      - name: Upload precisely the image that passed smoke
+        env:
+          LOCAL_IMAGE: ${{ steps.preview.outputs.local_image }}
+          PREVIEW_TAG: ${{ steps.preview.outputs.tag }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          registry=ghcr.io/aneesh495/ferrite-server
+          ref="$registry:$PREVIEW_TAG"
+          config="$(mktemp -d)"
+          trap 'rm -rf -- "$config"' EXIT
+          unset DOCKER_AUTH_CONFIG
+          printf '%s' "$GHCR_TOKEN" | docker --config "$config" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          docker tag "$LOCAL_IMAGE" "$ref"
+          docker --config "$config" push "$ref" | tee "$config/push.log"
+          digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}) size:.*/\1/p' "$config/push.log")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'Uploaded `%s` from `%s`. Verify anonymously as `%s@%s` before sharing.\n' \
+            "$ref" "$GITHUB_SHA" "$registry" "$digest" >>"$GITHUB_STEP_SUMMARY"
+  verify-public:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'verify-public' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Pull anonymously and verify the exact digest
+        env:
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          ref="ghcr.io/aneesh495/ferrite-server@$DIGEST"
+          bash packaging/container-smoke.sh --registry-image "$ref"
+          source="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$ref")"
+          test "$source" = https://github.com/Aneesh495/ferrite
+          printf 'Verified anonymous pull and persisted-volume recovery for `%s`.\n' "$ref" >>"$GITHUB_STEP_SUMMARY"
