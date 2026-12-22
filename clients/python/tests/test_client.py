@@ -144,6 +144,19 @@ class TestClient(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, f"{path}: {detail}"):
                             call()
 
+    def test_json_clients_reject_nonfinite_numbers(self):
+        client = FerriteClient()
+        for call in (client.health, lambda: client.query("test")):
+            with patch("ferrite.client.urllib.request.urlopen") as send:
+                response = send.return_value.__enter__.return_value
+                for value in (b"NaN", b"Infinity", b"-Infinity", b"1e999", b"-1e999"):
+                    with self.subTest(value=value, call=call):
+                        response.read.return_value = b'{"points":[{"value":' + value + b'}]}'
+                        with self.assertRaisesRegex(RuntimeError, "invalid UTF-8 or JSON"):
+                            call()
+                response.read.return_value = b'{"points":[{"value":-1.25e2}]}'
+                self.assertEqual(call(), {"points": [{"value": -125.0}]})
+
     def test_url_host_formatting(self):
         for host, authority in (("127.0.0.1", "127.0.0.1"),
                                 ("localhost", "localhost"),

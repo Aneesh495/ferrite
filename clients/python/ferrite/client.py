@@ -24,6 +24,17 @@ def _integer_timestamp(value: int) -> int:
         raise TypeError("Point requires an integer timestamp") from error
 
 
+def _reject_nonfinite_json(value: str):
+    raise ValueError(f"Nonfinite JSON number: {value}")
+
+
+def _finite_json_float(value: str) -> float:
+    result = float(value)
+    if not math.isfinite(result):
+        _reject_nonfinite_json(value)
+    return result
+
+
 class Point:
     """Represents a single telemetry measurement point."""
 
@@ -137,8 +148,10 @@ class FerriteClient:
         req = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             try:
-                body = json.loads(resp.read().decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                body = json.loads(resp.read().decode("utf-8"),
+                                  parse_constant=_reject_nonfinite_json,
+                                  parse_float=_finite_json_float)
+            except (UnicodeDecodeError, ValueError) as error:
                 raise RuntimeError(f"{path}: invalid UTF-8 or JSON") from error
         if not isinstance(body, dict):
             raise RuntimeError(f"{path}: expected a JSON object")
