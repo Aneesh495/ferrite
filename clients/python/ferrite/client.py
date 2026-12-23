@@ -28,6 +28,15 @@ def _reject_nonfinite_json(value: str):
     raise ValueError(f"Nonfinite JSON number: {value}")
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
 def _finite_json_float(value: str) -> float:
     result = float(value)
     if not math.isfinite(result):
@@ -150,7 +159,8 @@ class FerriteClient:
             try:
                 body = json.loads(resp.read().decode("utf-8"),
                                   parse_constant=_reject_nonfinite_json,
-                                  parse_float=_finite_json_float)
+                                  parse_float=_finite_json_float,
+                                  object_pairs_hook=_unique_json_object)
             except (UnicodeDecodeError, ValueError) as error:
                 raise RuntimeError(f"{path}: invalid UTF-8 or JSON") from error
         if not isinstance(body, dict):

@@ -157,6 +157,22 @@ class TestClient(unittest.TestCase):
                 response.read.return_value = b'{"points":[{"value":-1.25e2}]}'
                 self.assertEqual(call(), {"points": [{"value": -125.0}]})
 
+    def test_json_clients_reject_duplicate_keys_in_every_object(self):
+        client = FerriteClient()
+        for call in (client.health, lambda: client.query("x"),
+                     lambda: client.query_windowed("x", "1m")):
+            with patch("ferrite.client.urllib.request.urlopen") as send:
+                response = send.return_value.__enter__.return_value
+                for body in (b'{"points":[],"points":[1]}',
+                             b'{"points":[{"value":1,"value":2}]}',
+                             b'{"ok":true,"o\\u006b":false}'):
+                    with self.subTest(body=body, call=call):
+                        response.read.return_value = body
+                        with self.assertRaisesRegex(RuntimeError, "invalid UTF-8 or JSON"):
+                            call()
+                response.read.return_value = b'{"points":[{"value":1},{"value":2}]}'
+                self.assertEqual(call(), {"points":[{"value":1},{"value":2}]})
+
     def test_url_host_formatting(self):
         for host, authority in (("127.0.0.1", "127.0.0.1"),
                                 ("localhost", "localhost"),
