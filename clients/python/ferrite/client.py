@@ -48,8 +48,8 @@ class Point:
     """Represents a single telemetry measurement point."""
 
     def __init__(self, metric_name: str):
-        if not metric_name:
-            raise ValueError("Metric name cannot be empty")
+        if not metric_name or not metric_name.strip() or metric_name.lstrip().startswith("#"):
+            raise ValueError("Metric name cannot be empty or start a comment")
         self.metric_name = metric_name
         self.tags: Dict[str, str] = {}
         self.fields: Dict[str, Union[float, int, bool, str]] = {}
