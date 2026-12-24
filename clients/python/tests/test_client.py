@@ -89,6 +89,16 @@ class TestPoint(unittest.TestCase):
         self.assertEqual(Point("temperature").field("value", -0.0).to_line_protocol(),
                          "temperature value=-0.0")
 
+    def test_comment_like_measurement_cannot_be_silently_dropped(self):
+        with patch("ferrite.client.urllib.request.urlopen") as send:
+            send.return_value.__enter__.return_value.status = 204
+            for name in ("#cpu", "  #cpu", "   "):
+                with self.subTest(name=name):
+                    with self.assertRaisesRegex(ValueError, "Metric name"):
+                        FerriteClient().write_point(Point(name).field("value", 1))
+            send.assert_not_called()
+        self.assertEqual(Point("cpu").field("value", 1).to_line_protocol(), "cpu value=1i")
+
     def test_validation(self):
         with self.assertRaises(ValueError):
             Point("")
