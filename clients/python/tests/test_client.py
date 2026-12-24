@@ -99,6 +99,27 @@ class TestPoint(unittest.TestCase):
             send.assert_not_called()
         self.assertEqual(Point("cpu").field("value", 1).to_line_protocol(), "cpu value=1i")
 
+    def test_point_serialization_rejects_unrepresentable_line_tokens(self):
+        points = (
+            Point("cpu\nother").field("value", 1),
+            Point("cpu,host=other").field("value", 1),
+            Point("cpu").tag("host", "a,b=c").field("value", 1),
+            Point("cpu").field("bad key", 1),
+            Point("cpu").field("text", "line\nbreak"),
+            Point("cpu").field("text", "a,b"),
+            Point("cpu").field("text", 'a"b'),
+        )
+        with patch("ferrite.client.urllib.request.urlopen") as send:
+            for point in points:
+                with self.subTest(point=point.__dict__):
+                    with self.assertRaisesRegex(ValueError, "line protocol"):
+                        FerriteClient().write_point(point)
+            send.assert_not_called()
+        self.assertEqual(Point("cpu").tag("host", "node-1").field("text", "ready").to_line_protocol(),
+                         'cpu,host=node-1 text="ready"')
+        self.assertEqual(Point("cpu").tag("host", "id=1").field("text", "a=b").to_line_protocol(),
+                         'cpu,host=id=1 text="a=b"')
+
     def test_validation(self):
         with self.assertRaises(ValueError):
             Point("")

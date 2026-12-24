@@ -44,8 +44,24 @@ def _finite_json_float(value: str) -> float:
     return result
 
 
+def _require_line_token(value: str, *, label: str, allow_empty: bool = False, key: bool = False) -> None:
+    # The current server parser splits spaces and commas before looking at
+    # quotes; its escape pass also removes backslashes. Reject tokens that
+    # cannot round-trip instead of silently changing fields or adding rows.
+    if (not isinstance(value, str) or (not allow_empty and not value)
+            or (key and "=" in value)
+            or any(ch.isspace() or ch in ',\"\\' for ch in value)
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in value)):
+        raise ValueError(f"{label} cannot be represented by Ferrite line protocol")
+
+
 class Point:
-    """Represents a single telemetry measurement point."""
+    """Represents a single telemetry measurement point.
+
+    Tokens containing unsupported delimiters, whitespace or control
+    characters are rejected before sending; the server cannot round-trip
+    those tokens through its current line protocol parser.
+    """
 
     def __init__(self, metric_name: str):
         if not metric_name or not metric_name.strip() or metric_name.lstrip().startswith("#"):
@@ -80,13 +96,18 @@ class Point:
         if not self.fields:
             raise ValueError("Point requires at least one field")
 
+        _require_line_token(self.metric_name, label="Measurement")
         buf = self.metric_name
         if self.tags:
+            for key, value in self.tags.items():
+                _require_line_token(key, label="Tag key", key=True)
+                _require_line_token(value, label="Tag value")
             tag_pairs = [f"{k}={v}" for k, v in sorted(self.tags.items())]
             buf += "," + ",".join(tag_pairs)
 
         field_pairs = []
         for k, v in sorted(self.fields.items()):
+            _require_line_token(k, label="Field key", key=True)
             if isinstance(v, bool):
                 field_pairs.append(f"{k}={'t' if v else 'f'}")
             elif isinstance(v, int):
@@ -98,6 +119,7 @@ class Point:
                     raise ValueError(f"Field {k!r} requires a finite reading")
                 field_pairs.append(f"{k}={v}")
             else:
+                _require_line_token(v, label="String field", allow_empty=True)
                 field_pairs.append(f'{k}="{v}"')
         buf += " " + ",".join(field_pairs)
 
