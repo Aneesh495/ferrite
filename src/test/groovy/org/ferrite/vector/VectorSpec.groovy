@@ -87,7 +87,7 @@ class VectorSpec extends Specification {
         expect:
         VectorizedMath.mean(new DoubleColumnVector([Double.MAX_VALUE, Double.MAX_VALUE] as double[])) == Double.MAX_VALUE
         VectorizedMath.mean(new DoubleColumnVector([Double.MIN_VALUE, Double.MIN_VALUE] as double[])) == Double.MIN_VALUE
-        Math.abs(VectorizedMath.mean(new DoubleColumnVector([1e16, 1.0, -1e16] as double[])) - 1.0 / 3.0) < 1e-15
+        Math.abs(VectorizedMath.mean(new DoubleColumnVector([1e16, 1.0, -1e16] as double[])) - 1.0d / 3.0d) < 1e-15d
         VectorizedMath.mean(new DoubleColumnVector([-Double.MAX_VALUE, Double.MAX_VALUE] as double[])) == 0.0
     }
 
