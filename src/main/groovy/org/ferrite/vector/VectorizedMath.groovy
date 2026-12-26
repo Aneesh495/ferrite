@@ -105,12 +105,19 @@ class VectorizedMath {
         if (n < 2) return 0.0
         double m = mean(vec)
         double[] data = vec.rawData()
-        double sumSq = 0.0
+        // Normalize deviations before squaring and divide the normalized
+        // sum first; the variance may fit even when its numerator does not.
+        double scale = 0.0d
         for (int i = 0; i < n; i++) {
-            double diff = data[i] - m
-            sumSq += diff * diff
+            scale = Math.max(scale, Math.abs(data[i] - m))
         }
-        sumSq / (double) (n - 1)
+        if (!Double.isFinite(scale) || scale == 0.0d) return scale
+        double sumSq = 0.0d
+        for (int i = 0; i < n; i++) {
+            double normalized = (data[i] - m) / scale
+            sumSq += normalized * normalized
+        }
+        scale * (scale * (sumSq / (double) (n - 1)))
     }
 
     static double stddev(DoubleColumnVector vec) {
