@@ -114,7 +114,30 @@ class VectorizedMath {
     }
 
     static double stddev(DoubleColumnVector vec) {
-        Math.sqrt(variance(vec))
+        int n = vec.size()
+        if (n < 2) return 0.0
+        double m = mean(vec)
+        if (!Double.isFinite(m)) return Math.sqrt(variance(vec))
+        double[] values = vec.rawData()
+        double scale = 0.0
+        boolean scaledInputs = false
+        for (int i = 0; i < n; i++) {
+            if (!Double.isFinite(values[i])) return Math.sqrt(variance(vec))
+            double delta = values[i] - m
+            if (!Double.isFinite(delta)) scaledInputs = true
+            else scale = Math.max(scale, Math.abs(delta))
+        }
+        if (scaledInputs) {
+            scale = Math.abs(m)
+            for (int i = 0; i < n; i++) scale = Math.max(scale, Math.abs(values[i]))
+        }
+        if (scale == 0.0) return 0.0
+        double sumSq = 0.0
+        for (int i = 0; i < n; i++) {
+            double delta = scaledInputs ? values[i] / scale - m / scale : (values[i] - m) / scale
+            sumSq += delta * delta
+        }
+        Math.sqrt(sumSq / (double) (n - 1)) * scale
     }
 
     static int filterGreaterThan(DoubleColumnVector vec, double threshold, int[] outSelection) {

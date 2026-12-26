@@ -91,6 +91,14 @@ class VectorSpec extends Specification {
         VectorizedMath.mean(new DoubleColumnVector([-Double.MAX_VALUE, Double.MAX_VALUE] as double[])) == 0.0
     }
 
+    def "sample standard deviation does not inherit variance overflow or underflow"() {
+        expect:
+        Math.abs(VectorizedMath.stddev(new DoubleColumnVector([-1e200d, 1e200d] as double[])) / 1e200d - Math.sqrt(2.0d)) < 1e-14d
+        Math.abs(VectorizedMath.stddev(new DoubleColumnVector([-1e-200d, 1e-200d] as double[])) / 1e-200d - Math.sqrt(2.0d)) < 1e-14d
+        VectorizedMath.stddev(new DoubleColumnVector([Double.MAX_VALUE, Double.MAX_VALUE] as double[])) == 0.0d
+        VectorizedMath.stddev(new DoubleColumnVector([1.0d, 1.0d, 1.0d] as double[])) == 0.0d
+    }
+
     def "should compute per-second rate derivative correctly"() {
         given:
         // Timestamps 10 seconds apart with counter increasing by 100 per step
