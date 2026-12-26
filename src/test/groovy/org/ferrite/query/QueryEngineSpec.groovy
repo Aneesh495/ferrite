@@ -159,4 +159,31 @@ class QueryEngineSpec extends Specification {
         batch.doubleColumn("left").getDouble(1) == 200.0
         batch.doubleColumn("right").getDouble(1) == 80.0
     }
+    def "vector aggregation retains small cancellation residual and translated dispersion"() {
+        given:
+        def signed = TimeSeriesKey.of("synthetic.residual", Collections.emptyMap())
+        def shifted = TimeSeriesKey.of("synthetic.dispersion", Collections.emptyMap())
+        double high = 9007199254740992.0d
+        double origin = 4503599627370496.0d
+        [high, 1.0d, -high].eachWithIndex { double value, int i ->
+            engine.write(signed, MetricPoint.of((long) i, value))
+        }
+        [origin, origin + 1.0d, origin + 2.0d].eachWithIndex { double value, int i ->
+            engine.write(shifted, MetricPoint.of((long) i, value))
+        }
+        def sum = new AggregateOperator(new ScanOperator(engine, signed, TimeRange.allTime()), AggregationType.SUM)
+        def stddev = new AggregateOperator(new ScanOperator(engine, shifted, TimeRange.allTime()), AggregationType.STDDEV)
+
+        when:
+        sum.open()
+        stddev.open()
+
+        then:
+        sum.next().doubleColumn("sum").getDouble(0) == 1.0d
+        Math.abs(stddev.next().doubleColumn("stddev").getDouble(0) - 1.0d) < 1e-12
+
+        cleanup:
+        sum.close()
+        stddev.close()
+    }
 }

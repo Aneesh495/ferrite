@@ -17,6 +17,8 @@ class AggregateOperator implements PhysicalOperator {
 
     private long count = 0L
     private double sum = 0.0
+    private double sumCorrection = 0.0
+    private double origin = 0.0
     private double min = Double.MAX_VALUE
     private double max = -Double.MAX_VALUE
     private double mean = 0.0
@@ -42,6 +44,8 @@ class AggregateOperator implements PhysicalOperator {
         child.open()
         count = 0L
         sum = 0.0
+        sumCorrection = 0.0
+        origin = 0.0
         min = Double.MAX_VALUE
         max = -Double.MAX_VALUE
         mean = 0.0
@@ -65,16 +69,25 @@ class AggregateOperator implements PhysicalOperator {
                 if (col.isNullAt(actualRow)) continue
 
                 double x = col.getDouble(actualRow)
+                if (count == 0L) origin = x
                 count++
-                sum += x
+                // Keep the cancellation residual separately until emission.
+                double nextSum = sum + x
+                if (Double.isFinite(sum) && Double.isFinite(x) && Double.isFinite(nextSum)) {
+                    sumCorrection += Math.abs(sum) >= Math.abs(x) ? (sum - nextSum) + x : (x - nextSum) + sum
+                } else {
+                    sumCorrection = 0.0d
+                }
+                sum = nextSum
                 if (x < min) min = x
                 if (x > max) max = x
                 lastValue = x
 
-                // Welford's algorithm
-                double delta = x - mean
+                // Welford in coordinates relative to the first represented sample.
+                double shifted = x - origin
+                double delta = shifted - mean
                 mean += delta / (double) count
-                double delta2 = x - mean
+                double delta2 = shifted - mean
                 m2 += delta * delta2
             }
         }
@@ -96,13 +109,13 @@ class AggregateOperator implements PhysicalOperator {
             case AggregationType.COUNT:
                 return (double) count
             case AggregationType.SUM:
-                return sum
+                return sum + sumCorrection
             case AggregationType.MIN:
                 return min
             case AggregationType.MAX:
                 return max
             case AggregationType.AVG:
-                return mean
+                return origin + mean
             case AggregationType.STDDEV:
                 if (count > 1L) {
                     return Math.sqrt(m2 / (double) (count - 1L))
@@ -111,7 +124,7 @@ class AggregateOperator implements PhysicalOperator {
             case AggregationType.LAST:
                 return lastValue
             default:
-                return mean
+                return origin + mean
         }
     }
 
