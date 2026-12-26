@@ -57,7 +57,25 @@ class VectorizedMath {
     static double mean(DoubleColumnVector vec) {
         int n = vec.size()
         if (n == 0) return 0.0
-        sum(vec) / (double) n
+        // Normalize before summing so a finite mean cannot overflow its
+        // intermediate sum. Compensation preserves signed small residuals.
+        double[] data = vec.rawData()
+        double scale = 0.0
+        for (int i = 0; i < n; i++) {
+            if (!Double.isFinite(data[i])) return sum(vec) / (double) n
+            scale = Math.max(scale, Math.abs(data[i]))
+        }
+        if (scale == 0.0) return 0.0
+        double total = 0.0
+        double correction = 0.0
+        for (int i = 0; i < n; i++) {
+            double value = data[i] / scale
+            double next = total + value
+            correction += (Math.abs(total) >= Math.abs(value) ?
+                (total - next) + value : (value - next) + total)
+            total = next
+        }
+        ((total + correction) / (double) n) * scale
     }
 
     static double min(DoubleColumnVector vec) {
