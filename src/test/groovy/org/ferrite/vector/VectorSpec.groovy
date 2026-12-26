@@ -99,6 +99,19 @@ class VectorSpec extends Specification {
         VectorizedMath.stddev(new DoubleColumnVector([1.0d, 1.0d, 1.0d] as double[])) == 0.0d
     }
 
+    def "sample variance scales before squaring and dividing"() {
+        given:
+        def large = new DoubleColumnVector([-1e154d, 1e154d, -1e154d, 1e154d] as double[])
+        def tiny = new DoubleColumnVector([-1.5e-162d, 1.5e-162d] as double[])
+
+        expect:
+        Double.isFinite(VectorizedMath.variance(large))
+        Math.abs(VectorizedMath.variance(large) / 1e308d - 4.0d / 3.0d) < 1e-14d
+        VectorizedMath.variance(tiny) == Double.MIN_VALUE
+        VectorizedMath.variance(new DoubleColumnVector([Double.MAX_VALUE, Double.MAX_VALUE] as double[])) == 0.0d
+        Double.isInfinite(VectorizedMath.variance(new DoubleColumnVector([-1e200d, 1e200d] as double[])))
+    }
+
     def "should compute per-second rate derivative correctly"() {
         given:
         // Timestamps 10 seconds apart with counter increasing by 100 per step
