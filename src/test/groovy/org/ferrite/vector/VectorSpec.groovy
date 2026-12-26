@@ -83,6 +83,14 @@ class VectorSpec extends Specification {
         Math.abs(VectorizedMath.stddev(vals) - 2.1380899) < 1e-6
     }
 
+    def "finite vector means retain extreme scale and signed cancellation"() {
+        expect:
+        VectorizedMath.mean(new DoubleColumnVector([Double.MAX_VALUE, Double.MAX_VALUE] as double[])) == Double.MAX_VALUE
+        VectorizedMath.mean(new DoubleColumnVector([Double.MIN_VALUE, Double.MIN_VALUE] as double[])) == Double.MIN_VALUE
+        Math.abs(VectorizedMath.mean(new DoubleColumnVector([1e16, 1.0, -1e16] as double[])) - 1.0d / 3.0d) < 1e-15d
+        VectorizedMath.mean(new DoubleColumnVector([-Double.MAX_VALUE, Double.MAX_VALUE] as double[])) == 0.0
+    }
+
     def "should compute per-second rate derivative correctly"() {
         given:
         // Timestamps 10 seconds apart with counter increasing by 100 per step
