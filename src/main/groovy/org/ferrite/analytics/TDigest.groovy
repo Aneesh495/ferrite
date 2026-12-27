@@ -63,13 +63,13 @@ class TDigest implements Serializable {
     }
 
     TDigest(double compression) {
-        if (compression <= 0.0d) {
-            throw new IllegalArgumentException("Compression factor must be positive: ${compression}")
+        if (!Double.isFinite(compression) || compression <= 0.0d || compression > (double) Integer.MAX_VALUE / 5.0d) {
+            throw new IllegalArgumentException("Compression factor must be finite, positive and fit the buffer capacity: ${compression}")
         }
         this.compression = compression
         this.centroids = new ArrayList<Centroid>()
         this.totalWeight = 0.0d
-        int tempCapacity = (int) (compression * 5)
+        int tempCapacity = Math.max(1, (int) (compression * 5.0d))
         this.tempValues = new double[tempCapacity]
         this.tempWeights = new double[tempCapacity]
         this.tempCount = 0
@@ -80,11 +80,18 @@ class TDigest implements Serializable {
     }
 
     void add(double value, double weight) {
+        if (!Double.isFinite(weight)) {
+            throw new IllegalArgumentException("Observation weight must be finite")
+        }
         if (Double.isNaN(value) || weight <= 0.0d) return
+        double nextWeight = totalWeight + weight
+        if (!Double.isFinite(nextWeight)) {
+            throw new IllegalArgumentException("Total observation weight overflow")
+        }
         tempValues[tempCount] = value
         tempWeights[tempCount] = weight
         tempCount++
-        totalWeight += weight
+        totalWeight = nextWeight
 
         if (tempCount >= tempValues.length) {
             compress()

@@ -177,4 +177,59 @@ class AnalyticsSpec extends Specification {
         Math.abs(weighted.mean - (5.0d / 3.0d)) < 1.0e-14d
         weighted.weight == 1.5e308d
     }
+
+    def "TDigest supports a positive fractional compression without a zero-capacity buffer"() {
+        given:
+        TDigest digest = new TDigest(0.1d)
+
+        when:
+        digest.add(1.0d)
+        digest.add(3.0d)
+
+        then:
+        digest.getTotalWeight() == 2.0d
+        digest.quantile(0.5d) == 2.0d
+    }
+
+    def "TDigest rejects nonfinite compression and mass without mutating observations"() {
+        given:
+        TDigest digest = new TDigest()
+        digest.add(7.0d, Double.MAX_VALUE)
+
+        when:
+        new TDigest(Double.NaN)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        when:
+        new TDigest(Double.POSITIVE_INFINITY)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        when:
+        digest.add(9.0d, Double.NaN)
+
+        then:
+        thrown(IllegalArgumentException)
+        digest.getTotalWeight() == Double.MAX_VALUE
+        digest.quantile(0.5d) == 7.0d
+
+        when:
+        digest.add(9.0d, Double.POSITIVE_INFINITY)
+
+        then:
+        thrown(IllegalArgumentException)
+        digest.getTotalWeight() == Double.MAX_VALUE
+        digest.quantile(0.5d) == 7.0d
+
+        when:
+        digest.add(9.0d, Double.MAX_VALUE)
+
+        then:
+        thrown(IllegalArgumentException)
+        digest.getTotalWeight() == Double.MAX_VALUE
+        digest.quantile(0.5d) == 7.0d
+    }
 }
