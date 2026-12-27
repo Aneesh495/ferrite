@@ -24,13 +24,31 @@ class TDigest implements Serializable {
 
         void add(double x, double w) {
             this.weight += w
-            this.mean += w * (x - this.mean) / this.weight
+            double fraction = (double) (w / this.weight)
+            this.mean = TDigest.blend(this.mean, x, fraction)
         }
 
         @Override
         int compareTo(Centroid o) {
             Double.compare(this.mean, o.mean)
         }
+    }
+
+    // Finite convex combinations should not overflow because an endpoint
+    // difference or an unnormalized weighted increment exceeds binary64.
+    private static double blend(double a, double b, double fraction) {
+        if (!Double.isFinite(a) || !Double.isFinite(b) || !Double.isFinite(fraction)) {
+            return a + fraction * (b - a)
+        }
+        if (fraction == 0.0d || a == b) return a
+        if (fraction == 1.0d) return b
+        if (fraction == 0.5d) {
+            double sum = a + b
+            return Double.isFinite(sum) ? (double) (sum / 2.0d) : (double) (a / 2.0d + b / 2.0d)
+        }
+        double span = b - a
+        return Double.isFinite(span) ? Math.fma(fraction, span, a) :
+                (1.0d - fraction) * a + fraction * b
     }
 
     private final double compression
@@ -145,7 +163,7 @@ class TDigest implements Serializable {
                 double w = targetWeight - (currentWeight - prevHalf)
                 double span = halfWeight + prevHalf
                 double t = span > 0.0d ? (double) (w / span) : 0.0d
-                return prev.mean + t * (c.mean - prev.mean)
+                return blend(prev.mean, c.mean, t)
             }
             currentWeight += c.weight
         }

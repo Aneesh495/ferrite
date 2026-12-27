@@ -156,4 +156,25 @@ class AnalyticsSpec extends Specification {
         and: "a sharp spike breaches bands"
         bands.update(50.0d) == true
     }
+
+    def "TDigest finite interpolation and weighted means avoid overflowing differences"() {
+        given:
+        TDigest digest = new TDigest(100.0d)
+        digest.add(-1.0e308d)
+        digest.add(1.0e308d)
+        TDigest.Centroid pair = new TDigest.Centroid(1.0e308d, 1.0d)
+        TDigest.Centroid weighted = new TDigest.Centroid(1.0d, 1.0e308d)
+
+        when:
+        pair.add(-1.0e308d, 1.0d)
+        weighted.add(3.0d, 1.0e308d / 2.0d)
+
+        then:
+        digest.quantile(0.0d) == -1.0e308d
+        digest.quantile(0.5d) == 0.0d
+        digest.quantile(1.0d) == 1.0e308d
+        pair.mean == 0.0d
+        Math.abs(weighted.mean - (5.0d / 3.0d)) < 1.0e-14d
+        weighted.weight == 1.5e308d
+    }
 }
