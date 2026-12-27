@@ -70,17 +70,24 @@ class VectorizedMath {
 
     static double mean(DoubleColumnVector vec) {
         int n = vec.size()
-        if (n == 0) return 0.0
-        // First preserve compensated signed cancellation in original units.
-        // Normalizing by a huge maximum could erase a tiny surviving mean.
-        double total = sum(vec)
-        if (Double.isFinite(total)) return total / (double) n
+        if (n == 0) return 0.0d
+        double total = 0.0d
+        double correction = 0.0d
         double[] data = vec.rawData()
-        BigDecimal exact = BigDecimal.ZERO
         for (int i = 0; i < n; i++) {
-            if (!Double.isFinite(data[i])) return total / (double) n
-            exact = exact.add(new BigDecimal(data[i]))
+            double value = data[i]
+            if (!Double.isFinite(value)) return sum(vec) / (double) n
+            double next = total + value
+            correction += (Math.abs(total) >= Math.abs(value) ?
+                (total - next) + value : (value - next) + total)
+            total = next
         }
+        // A nonzero compensation may be rounded away by forming the sum
+        // before division. Accumulate the represented inputs exactly in
+        // this case (and overflow), leaving exact ordinary sums fast.
+        if (correction == 0.0d && Double.isFinite(total)) return total / (double) n
+        BigDecimal exact = BigDecimal.ZERO
+        for (int i = 0; i < n; i++) exact = exact.add(new BigDecimal(data[i]))
         exact.divide(BigDecimal.valueOf((long) n), java.math.MathContext.DECIMAL128).doubleValue()
     }
 

@@ -233,4 +233,15 @@ class VectorSpec extends Specification {
         out.getDouble(1) == 0.0d
         out.getDouble(2) == 1000.0d
     }
+    def "mean retains finite compensated residual before division"() {
+        given:
+        double a = Math.pow(2.0d, 53.0d)
+        double expected = 3002399751580331.0d
+
+        expect:
+        VectorizedMath.mean(new DoubleColumnVector([a, 1.0d, 0.0d] as double[])) == expected
+        VectorizedMath.mean(new DoubleColumnVector([0.0d, -1.0d, -a] as double[])) == -expected
+        VectorizedMath.mean(new DoubleColumnVector([a, 1.0d, -a] as double[])) == 1.0d / 3.0d
+        VectorizedMath.mean(new DoubleColumnVector([1.0d, 2.0d, 3.0d] as double[])) == 2.0d
+    }
 }
