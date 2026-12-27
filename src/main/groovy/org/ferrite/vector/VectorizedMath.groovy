@@ -106,51 +106,48 @@ class VectorizedMath {
         m
     }
 
-    static double variance(DoubleColumnVector vec) {
+    private static double dispersion(DoubleColumnVector vec, boolean squared) {
         int n = vec.size()
-        if (n < 2) return 0.0
-        double m = mean(vec)
+        if (n < 2) return 0.0d
         double[] data = vec.rawData()
-        // Normalize deviations before squaring and divide the normalized
-        // sum first; the variance may fit even when its numerator does not.
+        double anchor = data[0]
         double scale = 0.0d
-        for (int i = 0; i < n; i++) {
-            scale = Math.max(scale, Math.abs(data[i] - m))
-        }
-        if (!Double.isFinite(scale) || scale == 0.0d) return scale
-        double sumSq = 0.0d
-        for (int i = 0; i < n; i++) {
-            double normalized = (data[i] - m) / scale
-            sumSq += normalized * normalized
-        }
-        scale * (scale * (sumSq / (double) (n - 1)))
-    }
-
-    static double stddev(DoubleColumnVector vec) {
-        int n = vec.size()
-        if (n < 2) return 0.0
-        double m = mean(vec)
-        if (!Double.isFinite(m)) return Math.sqrt(variance(vec))
-        double[] values = vec.rawData()
-        double scale = 0.0
         boolean scaledInputs = false
         for (int i = 0; i < n; i++) {
-            if (!Double.isFinite(values[i])) return Math.sqrt(variance(vec))
-            double delta = values[i] - m
+            if (!Double.isFinite(data[i])) return Double.NaN
+            double delta = data[i] - anchor
             if (!Double.isFinite(delta)) scaledInputs = true
             else scale = Math.max(scale, Math.abs(delta))
         }
         if (scaledInputs) {
-            scale = Math.abs(m)
-            for (int i = 0; i < n; i++) scale = Math.max(scale, Math.abs(values[i]))
+            scale = 0.0d
+            for (int i = 0; i < n; i++) scale = Math.max(scale, Math.abs(data[i]))
         }
-        if (scale == 0.0) return 0.0
-        double sumSq = 0.0
+        if (scale == 0.0d) return 0.0d
+        // Anchor first, then normalize the translated data. A rounded
+        // absolute mean may erase half the variation at a large offset.
+        double center = 0.0d
         for (int i = 0; i < n; i++) {
-            double delta = scaledInputs ? values[i] / scale - m / scale : (values[i] - m) / scale
+            center += scaledInputs ? data[i] / scale - anchor / scale : (data[i] - anchor) / scale
+        }
+        center /= (double) n
+        double sumSq = 0.0d
+        for (int i = 0; i < n; i++) {
+            double value = scaledInputs ? data[i] / scale - anchor / scale : (data[i] - anchor) / scale
+            double delta = value - center
             sumSq += delta * delta
         }
-        Math.sqrt(sumSq / (double) (n - 1)) * scale
+        double meanSquare = sumSq / (double) (n - 1)
+        if (squared) return scale * (scale * meanSquare)
+        Math.sqrt(meanSquare) * scale
+    }
+
+    static double variance(DoubleColumnVector vec) {
+        dispersion(vec, true)
+    }
+
+    static double stddev(DoubleColumnVector vec) {
+        dispersion(vec, false)
     }
 
     static int filterGreaterThan(DoubleColumnVector vec, double threshold, int[] outSelection) {
