@@ -143,4 +143,19 @@ class VectorSpec extends Specification {
         out.getDouble(1) == 15.0 // 0.5 * 20 + 0.5 * 10 = 15
         out.getDouble(2) == 22.5 // 0.5 * 30 + 0.5 * 15 = 22.5
     }
+
+    def "finite compensated vector sums recover overflowed cancellations"() {
+        given:
+        double m = Double.MAX_VALUE
+        double u = Double.MIN_VALUE
+
+        expect:
+        VectorizedMath.sum(new DoubleColumnVector([1e16d, 1.0d, -1e16d] as double[])) == 1.0d
+        VectorizedMath.sum(new DoubleColumnVector([m, m, -m] as double[])) == m
+        VectorizedMath.sum(new DoubleColumnVector([m, m, -m, -m, u] as double[])) == u
+        VectorizedMath.sum(new DoubleColumnVector([-m, -m, m, m, -u] as double[])) == -u
+        Double.isInfinite(VectorizedMath.sum(new DoubleColumnVector([m, m] as double[])))
+        Double.isNaN(VectorizedMath.sum(new DoubleColumnVector([Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY] as double[])))
+        VectorizedMath.sum(new DoubleColumnVector([1.0d, 2.0d, 3.0d] as double[])) == 6.0d
+    }
 }
