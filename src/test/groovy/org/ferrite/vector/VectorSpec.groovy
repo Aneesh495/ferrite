@@ -185,4 +185,34 @@ class VectorSpec extends Specification {
         VectorizedMath.variance(new DoubleColumnVector([0.0d, 2.0d] as double[])) == 2.0d
         Double.isFinite(VectorizedMath.stddev(new DoubleColumnVector([-1e308d, 1e308d] as double[])))
     }
+
+    def "EWMA preserves subnormal constants and complete weighted ties"() {
+        given:
+        double u = Double.MIN_VALUE
+        def out = new DoubleColumnVector(2)
+
+        when:
+        VectorizedMath.ewma(new DoubleColumnVector([u, u] as double[]), 0.5d, out)
+
+        then:
+        out.getDouble(1) == u
+
+        when:
+        VectorizedMath.ewma(new DoubleColumnVector([u, 2.0d*u] as double[]), 0.5d, out)
+
+        then:
+        out.getDouble(1) == 2.0d*u
+
+        when:
+        VectorizedMath.ewma(new DoubleColumnVector([2.0d*u, 3.0d*u] as double[]), 0.25d, out)
+
+        then:
+        out.getDouble(1) == 2.0d*u
+
+        when:
+        VectorizedMath.ewma(new DoubleColumnVector([-u, -u] as double[]), 0.5d, out)
+
+        then:
+        out.getDouble(1) == -u
+    }
 }

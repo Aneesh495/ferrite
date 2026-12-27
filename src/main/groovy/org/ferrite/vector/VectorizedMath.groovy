@@ -214,7 +214,28 @@ class VectorizedMath {
         double oneMinusAlpha = 1.0 - alpha
 
         for (int i = 1; i < n; i++) {
-            oData[i] = alpha * vData[i] + oneMinusAlpha * oData[i - 1]
+            double value = vData[i]
+            double prior = oData[i - 1]
+            if (Double.isFinite(value) && Double.isFinite(prior) && alpha >= 0.0d && alpha <= 1.0d) {
+                if (alpha == 0.0d || value == prior) {
+                    oData[i] = prior
+                    continue
+                }
+                if (alpha == 1.0d) {
+                    oData[i] = value
+                    continue
+                }
+                if (Math.max(Math.abs(value), Math.abs(prior)) <= Double.MIN_NORMAL) {
+                    // Round the entire weighted subnormal value once, not
+                    // each product independently (which can erase an atom).
+                    BigDecimal weight = new BigDecimal(alpha)
+                    oData[i] = new BigDecimal(value).multiply(weight)
+                        .add(new BigDecimal(prior).multiply(BigDecimal.ONE.subtract(weight)))
+                        .doubleValue()
+                    continue
+                }
+            }
+            oData[i] = alpha * value + oneMinusAlpha * prior
         }
     }
 
