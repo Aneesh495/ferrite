@@ -215,4 +215,22 @@ class VectorSpec extends Specification {
         then:
         out.getDouble(1) == -u
     }
+
+    def "rate preserves elapsed time across the signed timestamp boundary"() {
+        given:
+        def ts = new TimestampColumnVector([Long.MIN_VALUE, Long.MAX_VALUE,
+            Long.MIN_VALUE, Long.MIN_VALUE + 1L] as long[])
+        def vals = new DoubleColumnVector([0.0d, 1.0d, 2.0d, 3.0d] as double[])
+        def out = new DoubleColumnVector(3)
+        double expected = 1000.0d / Math.pow(2.0d, 64.0d)
+
+        when:
+        VectorizedMath.rate(ts, vals, out)
+
+        then:
+        out.size() == 3
+        Math.abs(out.getDouble(0) / expected - 1.0d) < 1e-15d
+        out.getDouble(1) == 0.0d
+        out.getDouble(2) == 1000.0d
+    }
 }

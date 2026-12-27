@@ -188,9 +188,13 @@ class VectorizedMath {
         double[] oData = out.rawData()
 
         for (int i = 1; i < n; i++) {
-            long dtMs = tData[i] - tData[i - 1]
-            if (dtMs > 0L) {
-                double dtSec = (double) dtMs / 1000.0
+            // Compare the original timestamp labels first; signed subtraction
+            // alone can reverse their ordering at opposite long extremes.
+            if (tData[i] > tData[i - 1]) {
+                long dtMs = tData[i] - tData[i - 1]
+                double elapsed = dtMs > 0L ? (double) dtMs :
+                    BigInteger.valueOf(tData[i]).subtract(BigInteger.valueOf(tData[i - 1])).doubleValue()
+                double dtSec = elapsed / 1000.0
                 double dv = vData[i] - vData[i - 1]
                 oData[i - 1] = dv / dtSec
             } else {
