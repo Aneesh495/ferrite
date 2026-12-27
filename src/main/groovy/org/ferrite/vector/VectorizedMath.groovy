@@ -45,13 +45,27 @@ class VectorizedMath {
     }
 
     static double sum(DoubleColumnVector vec) {
-        double total = 0.0
+        double total = 0.0d
+        double correction = 0.0d
         double[] data = vec.rawData()
         int n = vec.size()
         for (int i = 0; i < n; i++) {
-            total += data[i]
+            double value = data[i]
+            if (!Double.isFinite(value)) {
+                double raw = 0.0d
+                for (int j = 0; j < n; j++) raw += data[j]
+                return raw
+            }
+            double next = total + value
+            correction += (Math.abs(total) >= Math.abs(value) ?
+                (total - next) + value : (value - next) + total)
+            total = next
         }
-        total
+        double result = total + correction
+        if (Double.isFinite(result)) return result
+        BigDecimal exact = BigDecimal.ZERO
+        for (int i = 0; i < n; i++) exact = exact.add(new BigDecimal(data[i]))
+        exact.doubleValue()
     }
 
     static double mean(DoubleColumnVector vec) {
