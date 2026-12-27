@@ -158,4 +158,17 @@ class VectorSpec extends Specification {
         Double.isNaN(VectorizedMath.sum(new DoubleColumnVector([Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY] as double[])))
         VectorizedMath.sum(new DoubleColumnVector([1.0d, 2.0d, 3.0d] as double[])) == 6.0d
     }
+
+    def "finite vector mean retains small residual after cancelling giant values"() {
+        given:
+        double m = Double.MAX_VALUE
+        double residual = 1e-100d
+
+        expect:
+        VectorizedMath.mean(new DoubleColumnVector([m, residual, -m] as double[])) == residual / 3.0d
+        VectorizedMath.mean(new DoubleColumnVector([-m, -residual, m] as double[])) == -residual / 3.0d
+        VectorizedMath.mean(new DoubleColumnVector([m, m, -m, -m, residual] as double[])) == residual / 5.0d
+        VectorizedMath.mean(new DoubleColumnVector([m, m] as double[])) == m
+        VectorizedMath.mean(new DoubleColumnVector([1.0d, 2.0d, 3.0d] as double[])) == 2.0d
+    }
 }
