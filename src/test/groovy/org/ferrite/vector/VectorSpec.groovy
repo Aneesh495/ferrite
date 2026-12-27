@@ -171,4 +171,18 @@ class VectorSpec extends Specification {
         VectorizedMath.mean(new DoubleColumnVector([m, m] as double[])) == m
         VectorizedMath.mean(new DoubleColumnVector([1.0d, 2.0d, 3.0d] as double[])) == 2.0d
     }
+
+    def "sample dispersion centers translated values before rounding the mean"() {
+        given:
+        double a = 1e16d
+        def pair = new DoubleColumnVector([a, a+2.0d] as double[])
+        def reversed = new DoubleColumnVector([a+2.0d, a] as double[])
+
+        expect:
+        VectorizedMath.variance(pair) == 2.0d
+        VectorizedMath.variance(reversed) == 2.0d
+        Math.abs(VectorizedMath.stddev(pair) - Math.sqrt(2.0d)) < 1e-15d
+        VectorizedMath.variance(new DoubleColumnVector([0.0d, 2.0d] as double[])) == 2.0d
+        Double.isFinite(VectorizedMath.stddev(new DoubleColumnVector([-1e308d, 1e308d] as double[])))
+    }
 }
