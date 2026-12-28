@@ -104,6 +104,32 @@ class AnalyticsSpec extends Specification {
         Math.abs(next5 - 145.0d) < 2.0d
     }
 
+    def "HoltWinters short seasonal refit discards previous seasonal indices"() {
+        given:
+        HoltWinters reused = new HoltWinters(0.5d, 0.3d, 0.2d, 3)
+        HoltWinters fresh = new HoltWinters(0.5d, 0.3d, 0.2d, 3)
+        reused.fit([10.0d, 30.0d, 80.0d, 10.0d, 30.0d, 80.0d] as double[])
+        double[] replacement = [100.0d, 101.0d] as double[]
+
+        when:
+        reused.fit(replacement)
+        fresh.fit(replacement)
+
+        then:
+        (1..6).every { reused.forecast(it) == fresh.forecast(it) }
+        reused.sampleCount == fresh.sampleCount
+        reused.residualVariance == fresh.residualVariance
+
+        when:
+        double r = reused.update(105.0d)
+        double f = fresh.update(105.0d)
+
+        then:
+        r == f
+        reused.forecast(1) == fresh.forecast(1)
+        reused.residualVariance == fresh.residualVariance
+    }
+
     def "HoltWinters should detect injected anomalies"() {
         given:
         HoltWinters hw = new HoltWinters(0.3d, 0.1d)
