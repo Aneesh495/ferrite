@@ -60,6 +60,8 @@ class HoltWinters {
         }
 
         if (!seasonal || history.length < 2 * period) {
+            // Begin a fresh fit, including any previously learned seasonal indices.
+            java.util.Arrays.fill(seasonals, 0.0d)
             // Fit double exponential (Holt's linear trend)
             level = history[0]
             trend = history[1] - history[0]
