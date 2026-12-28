@@ -143,6 +143,28 @@ class AnalyticsSpec extends Specification {
         shiftDetected
     }
 
+    def "CUSUMDetector preserves a known baseline and measures the entire stream"() {
+        given:
+        CUSUMDetector fixed = new CUSUMDetector(0.0d, 5.0d, 10.0d, false)
+        CUSUMDetector spread = new CUSUMDetector(1.0d, 5.0d, 0.0d, false)
+        CUSUMDetector adaptive = new CUSUMDetector(0.0d, 5.0d, 0.0d, true)
+
+        expect:
+        fixed.update(20.0d)
+        fixed.getTargetMean() == 10.0d
+
+        when:
+        40.times { spread.update(it % 2 == 0 ? 1.0d : -1.0d) }
+        40.times { adaptive.update(10.0d) }
+
+        then:
+        spread.getSampleCount() == 40L
+        spread.getTargetMean() == 0.0d
+        Math.abs(spread.getStandardDeviation() - Math.sqrt(40.0d / 39.0d)) < 1.0e-12d
+        adaptive.getTargetMean() == 10.0d
+        adaptive.getStandardDeviation() == 0.0d
+    }
+
     def "EWMABands should adapt volatility and flag spikes"() {
         given:
         EWMABands bands = new EWMABands(0.2d, 0.1d, 3.0d)
