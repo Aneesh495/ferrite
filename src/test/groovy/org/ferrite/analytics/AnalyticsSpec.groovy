@@ -335,4 +335,44 @@ class AnalyticsSpec extends Specification {
         thrown(IllegalArgumentException)
     }
 
+
+    def "CountMinSketch preserves the largest representable count"() {
+        given:
+        CountMinSketch sketch = new CountMinSketch(3, 32)
+
+        when:
+        sketch.add("only", Long.MAX_VALUE)
+
+        then:
+        sketch.totalCount == Long.MAX_VALUE
+        sketch.estimate("only") == Long.MAX_VALUE
+    }
+
+    def "CountMinSketch rejects count overflow before mutating any counters"() {
+        given:
+        CountMinSketch sketch = new CountMinSketch(3, 32)
+        sketch.add("only", Long.MAX_VALUE - 1L)
+
+        when:
+        sketch.add("other", 2L)
+
+        then:
+        thrown(ArithmeticException)
+        sketch.totalCount == Long.MAX_VALUE - 1L
+        sketch.estimate("only") == Long.MAX_VALUE - 1L
+    }
+
+    def "CountMinSketch requires positive dimensions and finite parameters"() {
+        when:
+        new CountMinSketch(0, 4)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        when:
+        new CountMinSketch(Double.NaN, 0.9d)
+
+        then:
+        thrown(IllegalArgumentException)
+    }
 }
