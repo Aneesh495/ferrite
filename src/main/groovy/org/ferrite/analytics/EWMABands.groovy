@@ -23,13 +23,13 @@ class EWMABands {
      * @param numSigmas multiplier for band width (e.g. 2.0 or 3.0)
      */
     EWMABands(double alpha = 0.2d, double beta = 0.1d, double numSigmas = 3.0d) {
-        if (alpha <= 0.0d || alpha > 1.0d) {
+        if (!Double.isFinite(alpha) || alpha <= 0.0d || alpha > 1.0d) {
             throw new IllegalArgumentException("Alpha must be in (0, 1]")
         }
-        if (beta <= 0.0d || beta > 1.0d) {
+        if (!Double.isFinite(beta) || beta <= 0.0d || beta > 1.0d) {
             throw new IllegalArgumentException("Beta must be in (0, 1]")
         }
-        if (numSigmas <= 0.0d) {
+        if (!Double.isFinite(numSigmas) || numSigmas <= 0.0d) {
             throw new IllegalArgumentException("NumSigmas must be positive")
         }
         this.alpha = alpha
@@ -42,6 +42,9 @@ class EWMABands {
      * Returns true if point breaches either the upper or lower volatility band.
      */
     synchronized boolean update(double x) {
+        if (!Double.isFinite(x)) {
+            throw new IllegalArgumentException("Observation must be finite")
+        }
         sampleCount++
         if (Double.isNaN(mean)) {
             mean = x

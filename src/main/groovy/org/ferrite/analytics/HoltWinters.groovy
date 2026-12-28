@@ -33,13 +33,13 @@ class HoltWinters {
      * @param period length of seasonal cycle (e.g. 24 for hourly day cycle). 0 or 1 disables seasonality.
      */
     HoltWinters(double alpha, double beta, double gamma = 0.0d, int period = 0) {
-        if (alpha <= 0.0d || alpha > 1.0d) {
+        if (!Double.isFinite(alpha) || alpha <= 0.0d || alpha > 1.0d) {
             throw new IllegalArgumentException("Alpha must be in (0, 1], got: ${alpha}")
         }
-        if (beta < 0.0d || beta > 1.0d) {
+        if (!Double.isFinite(beta) || beta < 0.0d || beta > 1.0d) {
             throw new IllegalArgumentException("Beta must be in [0, 1], got: ${beta}")
         }
-        if (gamma < 0.0d || gamma > 1.0d) {
+        if (!Double.isFinite(gamma) || gamma < 0.0d || gamma > 1.0d) {
             throw new IllegalArgumentException("Gamma must be in [0, 1], got: ${gamma}")
         }
         this.alpha = alpha
@@ -57,6 +57,13 @@ class HoltWinters {
     synchronized void fit(double[] history) {
         if (history == null || history.length < 2) {
             throw new IllegalArgumentException("Fitting requires at least 2 samples")
+        }
+
+        // Validate the complete incoming series before changing any fitted state.
+        for (double observation : history) {
+            if (!Double.isFinite(observation)) {
+                throw new IllegalArgumentException("Observations must be finite")
+            }
         }
 
         if (!seasonal || history.length < 2 * period) {
@@ -107,6 +114,9 @@ class HoltWinters {
      * the one-step ahead forecast error (actual - predicted).
      */
     synchronized double update(double actual) {
+        if (!Double.isFinite(actual)) {
+            throw new IllegalArgumentException("Observation must be finite")
+        }
         if (Double.isNaN(level)) {
             level = actual
             trend = 0.0d

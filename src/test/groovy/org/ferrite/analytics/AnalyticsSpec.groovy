@@ -280,4 +280,59 @@ class AnalyticsSpec extends Specification {
         digest.getTotalWeight() == Double.MAX_VALUE
         digest.quantile(0.5d) == 7.0d
     }
+    def "EWMA rejects nonfinite observations before mutating its fitted state"() {
+        given:
+        EWMABands bands = new EWMABands()
+        bands.update(8.0d)
+        bands.update(10.0d)
+        double mean = bands.mean
+        double variance = bands.variance
+
+        when:
+        bands.update(Double.NaN)
+
+        then:
+        thrown(IllegalArgumentException)
+        bands.sampleCount == 2L
+        bands.mean == mean
+        bands.variance == variance
+
+        when:
+        new EWMABands(Double.NaN, 0.2d, 3.0d)
+
+        then:
+        thrown(IllegalArgumentException)
+    }
+
+    def "HoltWinters rejects invalid refits and observations atomically"() {
+        given:
+        HoltWinters hw = new HoltWinters(0.5d, 0.2d)
+        hw.fit([1.0d, 2.0d, 3.0d] as double[])
+        double forecast = hw.forecast(1)
+        double level = hw.level
+        double variance = hw.residualVariance
+
+        when:
+        hw.fit([4.0d, 5.0d, Double.POSITIVE_INFINITY] as double[])
+
+        then:
+        thrown(IllegalArgumentException)
+        hw.forecast(1) == forecast
+        hw.level == level
+        hw.residualVariance == variance
+
+        when:
+        hw.update(Double.NaN)
+
+        then:
+        thrown(IllegalArgumentException)
+        hw.forecast(1) == forecast
+
+        when:
+        new HoltWinters(0.5d, Double.NaN)
+
+        then:
+        thrown(IllegalArgumentException)
+    }
+
 }
