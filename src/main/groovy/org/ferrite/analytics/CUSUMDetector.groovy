@@ -51,18 +51,18 @@ class CUSUMDetector {
     synchronized boolean update(double x) {
         sampleCount++
 
-        // Calibrate running mean and variance if adaptive or initial warmup
-        if (adaptiveMean || sampleCount <= 30L) {
-            double delta = x - runningMean
-            runningMean += delta / (double) sampleCount
-            double delta2 = x - runningMean
-            runningM2 += delta * delta2
-            if (sampleCount <= 30L && !adaptiveMean) {
-                targetMean = runningMean
-            }
+        // Keep observation statistics for the entire stream. Only the
+        // adaptive detector may change its decision baseline; a supplied
+        // fixed baseline remains valid from the first observation.
+        double delta = x - runningMean
+        runningMean += delta / (double) sampleCount
+        double delta2 = x - runningMean
+        runningM2 += delta * delta2
+        if (adaptiveMean) {
+            targetMean = runningMean
         }
 
-        double mu = adaptiveMean ? runningMean : targetMean
+        double mu = targetMean
 
         // Update high and low CUSUM statistics
         positiveSum = Math.max(0.0d, positiveSum + (x - mu - slack))
