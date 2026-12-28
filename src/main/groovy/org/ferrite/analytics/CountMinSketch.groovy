@@ -19,7 +19,7 @@ class CountMinSketch implements Serializable {
     private long totalCount
 
     CountMinSketch(double eps, double confidence) {
-        if (eps <= 0.0 || eps >= 1.0 || confidence <= 0.0 || confidence >= 1.0) {
+        if (!Double.isFinite(eps) || !Double.isFinite(confidence) || eps <= 0.0 || eps >= 1.0 || confidence <= 0.0 || confidence >= 1.0) {
             throw new IllegalArgumentException("Invalid eps/confidence parameters")
         }
         this.width = (int) Math.ceil(Math.E / eps)
@@ -29,6 +29,7 @@ class CountMinSketch implements Serializable {
     }
 
     CountMinSketch(int depth, int width) {
+        if (depth <= 0 || width <= 0) throw new IllegalArgumentException("Sketch dimensions must be positive")
         this.depth = depth
         this.width = width
         this.table = new long[depth][width]
@@ -49,6 +50,8 @@ class CountMinSketch implements Serializable {
 
     void update(String item, long count) {
         if (item == null || count <= 0L) return
+        // Preflight before touching any counter so a rejected update is atomic.
+        long nextTotal = Math.addExact(totalCount, count)
         byte[] bytes = item.getBytes(StandardCharsets.UTF_8)
         long[] hashes = MurmurHash3.hash128(bytes, 0, bytes.length, 0L)
         long h1 = hashes[0]
@@ -69,14 +72,14 @@ class CountMinSketch implements Serializable {
         }
 
         // Only increment counters that match minVal
-        long targetVal = minVal + count
+        long targetVal = Math.addExact(minVal, count)
         for (int i = 0; i < depth; i++) {
             int col = positions[i]
             if (table[i][col] < targetVal) {
                 table[i][col] = targetVal
             }
         }
-        totalCount += count
+        totalCount = nextTotal
     }
 
     long estimate(String item) {
@@ -97,7 +100,7 @@ class CountMinSketch implements Serializable {
             }
             combined += h2
         }
-        min == Long.MAX_VALUE ? 0L : min
+        min
     }
 
     long getTotalCount() {
