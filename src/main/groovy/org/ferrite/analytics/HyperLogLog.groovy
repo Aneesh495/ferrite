@@ -51,8 +51,10 @@ class HyperLogLog implements Serializable {
         int j = (int) (hash >>> (64 - p))
         long w = hash << p
         int leadingZeros = Long.numberOfLeadingZeros(w) + 1
-        if (leadingZeros > 64 - p) {
-            leadingZeros = 64 - p
+        // The suffix has 64-p bits. An all-zero suffix has the extra
+        // terminal rank (64-p)+1, not the rank of its final one bit.
+        if (leadingZeros > 65 - p) {
+            leadingZeros = 65 - p
         }
 
         byte current = registers[j]
@@ -80,8 +82,12 @@ class HyperLogLog implements Serializable {
                 estimate = (double) m * Math.log((double) m / (double) zeros)
             }
         } else if (estimate > (1.0d / 30.0d) * Math.pow(2.0d, 64.0d)) {
-            // Large range 64-bit correction
-            estimate = -Math.pow(2.0d, 64.0d) * Math.log(1.0d - (estimate / Math.pow(2.0d, 64.0d)))
+            // Large range 64-bit correction. At or beyond the hash-space
+            // boundary the logarithmic estimate is unbounded; the public
+            // signed-long result must saturate instead of rounding NaN to zero.
+            double hashSpace = Math.scalb(1.0d, 64)
+            if (estimate >= hashSpace) return Long.MAX_VALUE
+            estimate = -hashSpace * Math.log1p(-estimate / hashSpace)
         }
 
         (long) Math.round(estimate)
