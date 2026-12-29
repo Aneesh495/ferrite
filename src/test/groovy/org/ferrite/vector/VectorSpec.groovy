@@ -244,4 +244,21 @@ class VectorSpec extends Specification {
         VectorizedMath.mean(new DoubleColumnVector([a, 1.0d, -a] as double[])) == 1.0d / 3.0d
         VectorizedMath.mean(new DoubleColumnVector([1.0d, 2.0d, 3.0d] as double[])) == 2.0d
     }
+
+    def "rate scales opposite finite extremes before rounding an overflowing delta"() {
+        given:
+        double m = Double.MAX_VALUE
+        def times = new TimestampColumnVector([0L, 4000L, 8000L, 8001L] as long[])
+        def values = new DoubleColumnVector([-m, m, -m, m] as double[])
+        def out = new DoubleColumnVector(3)
+
+        when:
+        VectorizedMath.rate(times, values, out)
+
+        then:
+        out.size() == 3
+        out.getDouble(0) == m / 2.0d
+        out.getDouble(1) == -m / 2.0d
+        Double.isInfinite(out.getDouble(2)) && out.getDouble(2) > 0.0d
+    }
 }

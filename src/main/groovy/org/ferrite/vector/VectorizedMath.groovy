@@ -203,7 +203,17 @@ class VectorizedMath {
                     BigInteger.valueOf(tData[i]).subtract(BigInteger.valueOf(tData[i - 1])).doubleValue()
                 double dtSec = elapsed / 1000.0
                 double dv = vData[i] - vData[i - 1]
-                oData[i - 1] = dv / dtSec
+                if (!Double.isFinite(dv) && Double.isFinite(vData[i]) && Double.isFinite(vData[i - 1])) {
+                    // The finite difference may exceed double range while
+                    // the per-second rate is representable. Divide the exact
+                    // represented samples by the exact millisecond interval.
+                    BigDecimal difference = new BigDecimal(vData[i]).subtract(new BigDecimal(vData[i - 1]))
+                    BigInteger elapsedExact = BigInteger.valueOf(tData[i]).subtract(BigInteger.valueOf(tData[i - 1]))
+                    oData[i - 1] = difference.multiply(BigDecimal.valueOf(1000L))
+                        .divide(new BigDecimal(elapsedExact), java.math.MathContext.DECIMAL128).doubleValue()
+                } else {
+                    oData[i - 1] = dv / dtSec
+                }
             } else {
                 oData[i - 1] = 0.0
             }
