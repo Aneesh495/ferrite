@@ -375,4 +375,39 @@ class AnalyticsSpec extends Specification {
         then:
         thrown(IllegalArgumentException)
     }
+    def "HyperLogLog retains the all-zero suffix rank in high-range mixtures"() {
+        expect:
+        for (int p : [4, 5, 6]) {
+            int m = 1 << p
+            int ordinaryRank = 64 - p - 4
+            int zeroSuffixRank = 64 - p + 1
+            double alpha = p == 4 ? 0.673d : p == 5 ? 0.697d : 0.709d
+            double space = Math.scalb(1.0d, 64)
+            for (int count : [1, m >> 2, m >> 1]) {
+                HyperLogLog sketch = new HyperLogLog(p)
+                HyperLogLog other = new HyperLogLog(p)
+                for (int index = 0; index < m; index++) {
+                    long prefix = ((long) index) << (64 - p)
+                    // A suffix with precisely ordinaryRank-1 leading zeros,
+                    // or the all-zero suffix with the additional possible rank.
+                    long hash = index < count ? prefix :
+                            prefix | (1L << (64 - p - ordinaryRank))
+                    if ((index & 1) == 0) sketch.offerHash(hash)
+                    else other.offerHash(hash)
+                }
+                sketch.merge(other)
+                double sum = count * Math.scalb(1.0d, -zeroSuffixRank) +
+                        (m - count) * Math.scalb(1.0d, -ordinaryRank)
+                double raw = alpha * m * m / sum
+                long expected = Math.round(-space * Math.log1p(-raw / space))
+                assert Math.abs((double) sketch.cardinality() - expected) <= 1e-12d * expected
+                assert sketch.cardinality() > 0L
+            }
+            HyperLogLog saturated = new HyperLogLog(p)
+            for (int index = 0; index < m; index++) {
+                saturated.offerHash(((long) index) << (64 - p))
+            }
+            assert saturated.cardinality() == Long.MAX_VALUE
+        }
+    }
 }
