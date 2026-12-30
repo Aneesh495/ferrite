@@ -98,20 +98,17 @@ class WindowOperator implements PhysicalOperator {
                 long ts = tsCol.getLong(actualRow)
                 double val = valCol.getDouble(actualRow)
 
-                // Assign to tumbling or sliding window buckets
-                if (slideMs == windowSizeMs) {
-                    long bucket = (long) (ts / (double) windowSizeMs) * windowSizeMs
+                // The last aligned start is floor(ts / slide) * slide.
+                // Work with nonnegative ages rather than overflowing endpoints.
+                long age = Math.floorMod(ts, slideMs)
+                if (ts < Long.MIN_VALUE + age) continue
+                long bucket = ts - age
+                while (age < windowSizeMs) {
                     WindowSummary summary = windowBuckets.computeIfAbsent(bucket, { k -> new WindowSummary(aggregationType) })
                     summary.add(val)
-                } else {
-                    long firstBucket = (long) (((double) (ts - windowSizeMs + slideMs) / (double) slideMs)) * slideMs
-                    long lastBucket = (long) (((double) ts / (double) slideMs)) * slideMs
-                    for (long b = firstBucket; b <= lastBucket; b += slideMs) {
-                        if (ts >= b && ts < b + windowSizeMs) {
-                            WindowSummary summary = windowBuckets.computeIfAbsent(b, { k -> new WindowSummary(aggregationType) })
-                            summary.add(val)
-                        }
-                    }
+                    if (windowSizeMs - 1L - age < slideMs || bucket < Long.MIN_VALUE + slideMs) break
+                    age += slideMs
+                    bucket -= slideMs
                 }
             }
         }
