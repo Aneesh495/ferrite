@@ -18,6 +18,8 @@ class AggregateOperator implements PhysicalOperator {
     private long count = 0L
     private double sum = 0.0
     private double sumCorrection = 0.0
+    private FiniteDyadicSum finiteSum
+    private boolean allFinite = true
     private double origin = 0.0
     private double min = Double.MAX_VALUE
     private double max = -Double.MAX_VALUE
@@ -45,6 +47,8 @@ class AggregateOperator implements PhysicalOperator {
         count = 0L
         sum = 0.0
         sumCorrection = 0.0
+        finiteSum = (aggregationType == AggregationType.SUM || aggregationType == AggregationType.AVG) ? new FiniteDyadicSum() : null
+        allFinite = true
         origin = 0.0
         min = Double.MAX_VALUE
         max = -Double.MAX_VALUE
@@ -71,6 +75,10 @@ class AggregateOperator implements PhysicalOperator {
                 double x = col.getDouble(actualRow)
                 if (count == 0L) origin = x
                 count++
+                if (finiteSum != null && allFinite) {
+                    if (Double.isFinite(x)) finiteSum.add(x)
+                    else allFinite = false
+                }
                 // Keep the cancellation residual separately until emission.
                 double nextSum = sum + x
                 if (Double.isFinite(sum) && Double.isFinite(x) && Double.isFinite(nextSum)) {
@@ -109,13 +117,13 @@ class AggregateOperator implements PhysicalOperator {
             case AggregationType.COUNT:
                 return (double) count
             case AggregationType.SUM:
-                return sum + sumCorrection
+                return finiteSum != null && allFinite ? finiteSum.sum() : sum + sumCorrection
             case AggregationType.MIN:
                 return min
             case AggregationType.MAX:
                 return max
             case AggregationType.AVG:
-                return origin + mean
+                return finiteSum != null && allFinite ? finiteSum.mean(count) : origin + mean
             case AggregationType.STDDEV:
                 if (count > 1L) {
                     return Math.sqrt(m2 / (double) (count - 1L))
