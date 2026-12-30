@@ -17,8 +17,8 @@ class WindowOperator implements PhysicalOperator {
     private final AggregationType aggregationType
 
     private boolean consumed = false
-    private final Map<Long, List<Double>> windowBuckets = new TreeMap<>()
-    private Iterator<Map.Entry<Long, List<Double>>> bucketIterator
+    private final Map<Long, WindowSummary> windowBuckets = new TreeMap<>()
+    private Iterator<Map.Entry<Long, WindowSummary>> bucketIterator
 
     WindowOperator(PhysicalOperator child, long windowSizeMs, AggregationType aggregationType) {
         this(child, windowSizeMs, windowSizeMs, aggregationType)
@@ -58,11 +58,9 @@ class WindowOperator implements PhysicalOperator {
         List<Double> valList = new ArrayList<>()
 
         while (bucketIterator.hasNext() && tsList.size() < maxBatch) {
-            Map.Entry<Long, List<Double>> entry = bucketIterator.next()
+            Map.Entry<Long, WindowSummary> entry = bucketIterator.next()
             long windowStart = entry.key
-            List<Double> values = entry.value
-
-            double aggregatedVal = aggregateWindow(values, aggregationType)
+            double aggregatedVal = entry.value.result()
             tsList.add(windowStart)
             valList.add(aggregatedVal)
         }
@@ -103,46 +101,19 @@ class WindowOperator implements PhysicalOperator {
                 // Assign to tumbling or sliding window buckets
                 if (slideMs == windowSizeMs) {
                     long bucket = (long) (ts / (double) windowSizeMs) * windowSizeMs
-                    List<Double> list = windowBuckets.computeIfAbsent(bucket, { k -> new ArrayList<Double>() })
-                    list.add(val)
+                    WindowSummary summary = windowBuckets.computeIfAbsent(bucket, { k -> new WindowSummary(aggregationType) })
+                    summary.add(val)
                 } else {
                     long firstBucket = (long) (((double) (ts - windowSizeMs + slideMs) / (double) slideMs)) * slideMs
                     long lastBucket = (long) (((double) ts / (double) slideMs)) * slideMs
                     for (long b = firstBucket; b <= lastBucket; b += slideMs) {
                         if (ts >= b && ts < b + windowSizeMs) {
-                            List<Double> list = windowBuckets.computeIfAbsent(b, { k -> new ArrayList<Double>() })
-                            list.add(val)
+                            WindowSummary summary = windowBuckets.computeIfAbsent(b, { k -> new WindowSummary(aggregationType) })
+                            summary.add(val)
                         }
                     }
                 }
             }
-        }
-    }
-
-    private static double aggregateWindow(List<Double> values, AggregationType agg) {
-        if (values.isEmpty()) return 0.0
-        switch (agg) {
-            case AggregationType.COUNT:
-                return (double) values.size()
-            case AggregationType.SUM:
-                double sum = 0.0
-                for (double v : values) sum += v
-                return sum
-            case AggregationType.MIN:
-                double min = Double.MAX_VALUE
-                for (double v : values) if (v < min) min = v
-                return min
-            case AggregationType.MAX:
-                double max = -Double.MAX_VALUE
-                for (double v : values) if (v > max) max = v
-                return max
-            case AggregationType.LAST:
-                return values.get(values.size() - 1)
-            case AggregationType.AVG:
-            default:
-                double total = 0.0
-                for (double v : values) total += v
-                return total / (double) values.size()
         }
     }
 
