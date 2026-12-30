@@ -153,4 +153,71 @@ class FiniteRangeAggregationSpec extends Specification {
             assert window(simple, AggregationType.LAST, split, 3L, 1L) == [1.0d,2.0d,3.0d,4.0d,4.0d,4.0d]
         }
     }
+    private static Map<Long, Double> windowStarts(long[] times, long width, long slide) {
+        double[] values = new double[times.length]
+        Arrays.fill(values, 1.0d)
+        def batch = ColumnarBatch.of(["timestamp", "value"] as String[],
+            [new TimestampColumnVector(times), new DoubleColumnVector(values)] as ColumnVector[], times.length)
+        def op = new WindowOperator(new Fixture([batch]), width, slide, AggregationType.COUNT)
+        op.open()
+        Map<Long, Double> out = new TreeMap<>()
+        ColumnarBatch row
+        while ((row = op.next()) != null) {
+            def ts = (TimestampColumnVector) row.column("timestamp")
+            for (int i = 0; i < row.numRows(); i++) out.put(ts.getLong(i), row.doubleColumn("value").getDouble(i))
+        }
+        op.close()
+        out
+    }
+
+    def "signed grid rollups agree with independent finite enumeration"() {
+        given:
+        long[] times = (-30L..30L).toArray() as long[]
+
+        expect:
+        for (long width : 1L..12L) {
+            for (long slide : 1L..12L) {
+                Map<Long, Double> expected = new TreeMap<>()
+                for (long k : -50L..50L) {
+                    long start = k * slide
+                    long count = 0L
+                    for (long timestamp : times) {
+                        if (start <= timestamp && timestamp < start + width) count++
+                    }
+                    if (count > 0) expected.put(start, (double) count)
+                }
+                assert windowStarts(times, width, slide) == expected
+            }
+        }
+    }
+
+    def "signed long endpoints preserve exact representable window starts"() {
+        given:
+        long[] times = [Long.MIN_VALUE, Long.MIN_VALUE + 1L, -9007199254740993L,
+                        9007199254740993L, Long.MAX_VALUE - 1L, Long.MAX_VALUE] as long[]
+        BigInteger min = BigInteger.valueOf(Long.MIN_VALUE)
+        BigInteger max = BigInteger.valueOf(Long.MAX_VALUE)
+
+        expect:
+        for (long width : [1L, 3L, 7L, 12L]) {
+            for (long slide : [1L, 2L, 5L, 12L]) {
+                Map<Long, Double> expected = new TreeMap<>()
+                for (long ts : times) {
+                    BigInteger t = BigInteger.valueOf(ts)
+                    BigInteger step = BigInteger.valueOf(slide)
+                    BigInteger limit = BigInteger.valueOf(width)
+                    BigInteger quotient = t.divide(step)
+                    if (t.signum() < 0 && t.remainder(step).signum() != 0) quotient = quotient.subtract(BigInteger.ONE)
+                    for (long shift : -16L..1L) {
+                        BigInteger candidate = quotient.add(BigInteger.valueOf(shift)).multiply(step)
+                        if (candidate < min || candidate > max || candidate > t || t >= candidate.add(limit)) continue
+                        long key = candidate.longValueExact()
+                        expected.put(key, (expected.get(key) ?: 0.0d) + 1.0d)
+                    }
+                }
+                assert windowStarts(times, width, slide) == expected
+            }
+        }
+    }
+
 }
