@@ -24,6 +24,26 @@ jobs:
         run: make -C clients/c test
       - name: Test and install the server
         run: ./gradlew --no-daemon test installDist
+      - name: Verify standalone native finite numeric source kit
+        run: |
+          export GROOVY_JAR="$PWD/build/install/ferrite/lib/groovy-4.0.24.jar"
+          test -f "$GROOVY_JAR"
+          python3 study/finite-stats/verify.py
+          mkdir -p finite-stats-evidence "$RUNNER_TEMP/finite-stats-relocated"
+          python3 study/finite-stats/package.py finite-stats-evidence/ferrite-finite-stats-source.tar
+          python3 study/finite-stats/package.py "$RUNNER_TEMP/finite-stats-copy.tar"
+          cmp finite-stats-evidence/ferrite-finite-stats-source.tar "$RUNNER_TEMP/finite-stats-copy.tar"
+          tar -xf finite-stats-evidence/ferrite-finite-stats-source.tar -C "$RUNNER_TEMP/finite-stats-relocated"
+          (cd "$RUNNER_TEMP/finite-stats-relocated" && sha256sum -c SHA256SUMS && python3 study/finite-stats/verify.py && python3 study/finite-stats/package.py "$RUNNER_TEMP/finite-stats-repacked.tar")
+          cmp finite-stats-evidence/ferrite-finite-stats-source.tar "$RUNNER_TEMP/finite-stats-repacked.tar"
+          git rev-parse HEAD > finite-stats-evidence/source-head.txt
+          git rev-parse HEAD^{tree} > finite-stats-evidence/source-tree.txt
+          (cd finite-stats-evidence && sha256sum ferrite-finite-stats-source.tar source-head.txt source-tree.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finite-stats-source
+          path: finite-stats-evidence/
+          if-no-files-found: error
       - name: Start the installed server outside the checkout
         run: |
           work=$(mktemp -d)
