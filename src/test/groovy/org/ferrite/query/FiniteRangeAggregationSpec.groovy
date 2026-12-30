@@ -3,6 +3,7 @@ package org.ferrite.query
 import org.ferrite.vector.ColumnVector
 import org.ferrite.vector.ColumnarBatch
 import org.ferrite.vector.DoubleColumnVector
+import org.ferrite.vector.TimestampColumnVector
 import spock.lang.Specification
 
 import java.math.MathContext
@@ -106,6 +107,50 @@ class FiniteRangeAggregationSpec extends Specification {
             for (int split : [1, 2, values.length]) {
                 assert Double.doubleToLongBits(aggregate(values, AggregationType.STDDEV, split)) == Double.doubleToLongBits(expected)
             }
+        }
+    }
+    private static List<Double> window(double[] values, AggregationType kind, int split, long window, long slide) {
+        List<ColumnarBatch> batches = []
+        for (int i = 0; i < values.length; i += split) {
+            int end = Math.min(i + split, values.length)
+            long[] timestamps = new long[end - i]
+            for (int j = i; j < end; j++) timestamps[j-i] = j
+            batches.add(ColumnarBatch.of(["timestamp", "value"] as String[],
+                [new TimestampColumnVector(timestamps), new DoubleColumnVector(Arrays.copyOfRange(values,i,end))] as ColumnVector[], end-i))
+        }
+        def op = new WindowOperator(new Fixture(batches), window, slide, kind)
+        op.open()
+        List<Double> out = []
+        ColumnarBatch row
+        while ((row = op.next()) != null) {
+            for (int i=0; i<row.numRows(); i++) out.add(row.doubleColumn("value").getDouble(i))
+        }
+        op.close()
+        out
+    }
+
+    def "window sums and means preserve finite cancellation across partitions"() {
+        given:
+        double m = Double.MAX_VALUE
+        double[] values = [m,m,-m,-m,3.0d,1.0d] as double[]
+
+        expect:
+        for (int split : [1,2,6]) {
+            assert window(values, AggregationType.SUM, split, 6L, 6L) == [4.0d]
+            assert window(values, AggregationType.AVG, split, 6L, 6L) == [4.0d/6.0d]
+        }
+    }
+
+    def "window sample deviation shares exact finite statistics across overlapping buckets"() {
+        given:
+        double[] simple = [1.0d,2.0d,3.0d,4.0d] as double[]
+
+        expect:
+        for (int split : [1,2,6]) {
+            assert window(simple, AggregationType.STDDEV, split, 4L, 4L) == [Math.sqrt(5.0d/3.0d)]
+            assert window(simple, AggregationType.STDDEV, split, 3L, 1L) == [0.0d,Math.sqrt(0.5d),1.0d,1.0d,Math.sqrt(0.5d),0.0d]
+            assert window(simple, AggregationType.COUNT, split, 3L, 1L) == [1.0d,2.0d,3.0d,3.0d,2.0d,1.0d]
+            assert window(simple, AggregationType.LAST, split, 3L, 1L) == [1.0d,2.0d,3.0d,4.0d,4.0d,4.0d]
         }
     }
 }
