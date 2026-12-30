@@ -20,7 +20,7 @@ class PagesRollupSpec extends Specification {
                                       [2000,10],[2500,4],[2999,8],[4000,12],[4999,4]]
         samples.each { p -> engine.write(key, MetricPoint.of(p[0].longValue(), p[1].doubleValue())) }
         def widths = [1000L, 2000L]
-        def modes = [AggregationType.COUNT, AggregationType.SUM, AggregationType.MIN, AggregationType.MAX, AggregationType.AVG]
+        def modes = [AggregationType.COUNT, AggregationType.SUM, AggregationType.MIN, AggregationType.MAX, AggregationType.AVG, AggregationType.STDDEV, AggregationType.LAST]
 
         when:
         List<Map> captures = []
@@ -40,6 +40,11 @@ class PagesRollupSpec extends Specification {
                             case AggregationType.MIN: value = group.min(); break
                             case AggregationType.MAX: value = group.max(); break
                             case AggregationType.AVG: value = group.sum() / group.size(); break
+                            case AggregationType.STDDEV:
+                                double avg = group.sum() / group.size()
+                                value = group.size() < 2 ? 0.0d : Math.sqrt(group.sum { v -> (v-avg)*(v-avg) } / (group.size()-1))
+                                break
+                            case AggregationType.LAST: value = group.last(); break
                             default: throw new AssertionError("unexpected aggregate")
                         }
                         reference.add([start: start, value: value])
@@ -55,7 +60,7 @@ class PagesRollupSpec extends Specification {
         }
 
         then:
-        captures.size() == 10
+        captures.size() == 14
 
         and:
         def file = System.getenv("FERRITE_PAGES_RECEIPT")
@@ -63,7 +68,7 @@ class PagesRollupSpec extends Specification {
             def source = System.getenv("FERRITE_PAGES_SOURCE")
             assert source ==~ /[0-9a-f]{40}/
             new File(file).text = JsonOutput.prettyPrint(JsonOutput.toJson([
-                schema: "ferrite-rollups-v1", source: source,
+                schema: "ferrite-rollups-v2", source: source,
                 samples: samples.collect { [timestamp: it[0], value: it[1]] },
                 cases: captures])) + "\n"
         }

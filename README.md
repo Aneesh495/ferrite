@@ -78,7 +78,7 @@ flowchart TD
 ### 3. Vector Execution Engine
 - **Memory-Aligned Column Vectors**: `DoubleColumnVector`, `LongColumnVector`, and `TimestampColumnVector` backed by primitive arrays with bitmask nullability.
 - **Branchless Selection Vectors**: Operators process `int[]` index vectors without copying or allocating underlying data.
-- **Vectorized Math**: SIMD-friendly loops for sum, mean, variance, standard deviation, and instantaneous rate calculation.
+- **Vectorized Math**: Selection-aware column processing with [exact finite sum, mean and sample deviation](docs/FINITE_VECTOR_STATS.md), along with instantaneous rate calculation.
 
 ### 4. Streaming Statistical Analytics
 - **T-Digest**: Accurate online estimation of extreme percentiles (p50, p95, p99, p99.9) in sub-linear memory with centroid clustering.
@@ -98,7 +98,7 @@ flowchart TD
 
 ## Microbenchmarks
 
-Measurements executed on OpenJDK 23 (Apple Silicon M-series, macOS):
+Historical primitive-array measurements executed on OpenJDK 23 (Apple Silicon M-series, macOS). The exact finite vector aggregation path is documented separately in [Exact finite vector statistics](docs/FINITE_VECTOR_STATS.md); these historic results are not a throughput claim for that revised path:
 
 | Benchmark Scenario | Throughput | Latency / Time | Memory / Efficiency |
 |:-------------------|:-----------|:---------------|:--------------------|
