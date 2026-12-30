@@ -47,7 +47,7 @@ class AggregateOperator implements PhysicalOperator {
         count = 0L
         sum = 0.0
         sumCorrection = 0.0
-        finiteSum = (aggregationType == AggregationType.SUM || aggregationType == AggregationType.AVG) ? new FiniteDyadicSum() : null
+        finiteSum = (aggregationType == AggregationType.SUM || aggregationType == AggregationType.AVG || aggregationType == AggregationType.STDDEV) ? new FiniteDyadicSum(aggregationType == AggregationType.STDDEV) : null
         allFinite = true
         origin = 0.0
         min = Double.MAX_VALUE
@@ -125,6 +125,7 @@ class AggregateOperator implements PhysicalOperator {
             case AggregationType.AVG:
                 return finiteSum != null && allFinite ? finiteSum.mean(count) : origin + mean
             case AggregationType.STDDEV:
+                if (finiteSum != null && allFinite) return finiteSum.standardDeviation(count)
                 if (count > 1L) {
                     return Math.sqrt(m2 / (double) (count - 1L))
                 }
