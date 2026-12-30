@@ -153,4 +153,39 @@ class FiniteRangeAggregationSpec extends Specification {
             assert window(simple, AggregationType.LAST, split, 3L, 1L) == [1.0d,2.0d,3.0d,4.0d,4.0d,4.0d]
         }
     }
+    private static Map<Long, Double> windowStarts(long[] times, long width, long slide) {
+        double[] values = new double[times.length]
+        Arrays.fill(values, 1.0d)
+        def batch = ColumnarBatch.of(["timestamp", "value"] as String[],
+            [new TimestampColumnVector(times), new DoubleColumnVector(values)] as ColumnVector[], times.length)
+        def op = new WindowOperator(new Fixture([batch]), width, slide, AggregationType.COUNT)
+        op.open()
+        Map<Long, Double> out = new TreeMap<>()
+        ColumnarBatch row
+        while ((row = op.next()) != null) {
+            def ts = (TimestampColumnVector) row.column("timestamp")
+            for (int i = 0; i < row.numRows(); i++) out.put(ts.getLong(i), row.doubleColumn("value").getDouble(i))
+        }
+        op.close()
+        out
+    }
+
+    def "signed grid rollups agree with independent finite enumeration"() {
+        given:
+        long[] times = (-30L..30L).toArray() as long[]
+
+        expect:
+        for (long width : 1L..12L) {
+            for (long slide : 1L..12L) {
+                Map<Long, Double> expected = new TreeMap<>()
+                for (long k : -50L..50L) {
+                    long start = k * slide
+                    long count = times.count { long t -> start <= t && t < start + width }
+                    if (count > 0) expected.put(start, (double) count)
+                }
+                assert windowStarts(times, width, slide) == expected
+            }
+        }
+    }
+
 }
