@@ -14,13 +14,14 @@ function render(d){
   const c=d.cases.find(x=>x.width===width&&x.mode===mode);
   if(!c){by("result").textContent="Native result unavailable";by("rows").replaceChildren();by("rollups").replaceChildren();return;}
   by("result").textContent=mode+" · "+width+" ms windows";
+  by("mode-detail").textContent=mode==="STDDEV"?"Sample spread (n − 1 denominator); a single observation has zero spread.":mode==="LAST"?"Last observed value in timestamp order.":mode==="SUM"?"Finite sums use the exact represented input values before rounding.":mode==="AVG"?"Finite means divide the exact represented sum before rounding.":"Only observations in each half-open window contribute.";
   chart("rollups",c.buckets,"start",false);by("rows").replaceChildren();
   for(const b of c.buckets){let row=view("tr");row.append(view("td","",String(b.start)),view("td","",format(b.value)));by("rows").append(row);}
   const missing=[];for(let t=0;t<=d.samples[d.samples.length-1].timestamp;t+=width)if(!c.buckets.some(b=>b.start===t))missing.push(t);
   by("empty").textContent=missing.length?"No samples in window"+(missing.length>1?"s":"")+" starting at "+missing.join(", ")+" ms. No bucket emitted.":"All represented windows contain samples.";
 }
 fetch("capture.json").then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{
-  if(d.schema!=="ferrite-rollups-v1"||d.cases.length!==10)throw Error();
+  if(d.schema!=="ferrite-rollups-v2"||d.cases.length!==14)throw Error();
   by("source").textContent="Native source "+d.source.slice(0,12)+" · "+d.cases.length+" verified query combinations";
   for(const v of [...new Set(d.cases.map(c=>c.width))]){const o=view("option","",v+" ms");o.value=String(v);by("width").append(o);}
   for(const v of [...new Set(d.cases.map(c=>c.mode))]){const o=view("option","",v);o.value=v;by("mode").append(o);}
