@@ -2,7 +2,7 @@
 
 A standalone offline CLI for the exact Groovy window summary implementation. The source kit contains the actual three native query classes, a small entrypoint, an independent Python reference, and deterministic packaging. It does not contain the server, telemetry integrations or production data.
 
-Use Java 21 and the Groovy 4.0.24 runtime jar (the same version pinned in Ferrite). For example:
+Use Java 21 and the Groovy 4.0.24 runtime jar (the same version pinned in Ferrite). Each invocation compiles only the included native classes and CLI in a temporary directory; no installed server classes are loaded. For example:
 
 ```sh
 export GROOVY_JAR=/absolute/path/to/groovy-4.0.24.jar
