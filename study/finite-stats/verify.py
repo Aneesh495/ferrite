@@ -59,14 +59,16 @@ def verify():
     commands="".join(mode+" "+" ".join(x.hex() for x in xs)+"\n" for mode,xs in cases)
     with tempfile.TemporaryDirectory() as cwd:
         p=subprocess.run(["bash",str(RUN),"--batch"],cwd=cwd,input=commands,text=True,
-                         capture_output=True,check=True)
+                         capture_output=True)
+        assert p.returncode == 0, (p.returncode,p.stdout[-4000:],p.stderr[-8000:])
         actual=p.stdout.splitlines()
         expected=[bits(reference(mode,xs)) for mode,xs in cases]
         assert len(actual)==len(expected),(len(actual),len(expected),p.stderr)
         for case,a,b in zip(cases,actual,expected):
             assert a==b,(case[0],[x.hex() for x in case[1]],a,b)
         one=subprocess.run(["bash",str(RUN),"SUM","0x1.0p+53","1","1"],cwd=cwd,
-                           text=True,capture_output=True,check=True)
+                           text=True,capture_output=True)
+        assert one.returncode == 0, (one.returncode,one.stderr)
         assert one.stdout.strip()==bits(2.0**53+2.0)
         for argv in (["SUM","NaN"],["AVG","Infinity"],["SUM","not-a-number"],["UNKNOWN","1"],
                      ["SUM"]+["0"]*257):
