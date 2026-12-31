@@ -54,6 +54,12 @@ class TDigest implements Serializable {
     private final double compression
     private final List<Centroid> centroids
     private double totalWeight
+    // Older serialized sketches did not record original extrema. The
+    // default false value from deserialization preserves their legacy
+    // endpoint estimates rather than inventing exact historical bounds.
+    private boolean extremaKnown = true
+    private double minimum = Double.POSITIVE_INFINITY
+    private double maximum = Double.NEGATIVE_INFINITY
     private final double[] tempValues
     private final double[] tempWeights
     private int tempCount
@@ -84,9 +90,18 @@ class TDigest implements Serializable {
             throw new IllegalArgumentException("Observation weight must be finite")
         }
         if (Double.isNaN(value) || weight <= 0.0d) return
+        if (!Double.isFinite(value)) throw new IllegalArgumentException("Observation must be finite")
         double nextWeight = totalWeight + weight
         if (!Double.isFinite(nextWeight)) {
             throw new IllegalArgumentException("Total observation weight overflow")
+        }
+        if (totalWeight == 0.0d) {
+            extremaKnown = true
+            minimum = value
+            maximum = value
+        } else if (extremaKnown) {
+            minimum = Math.min(minimum, value)
+            maximum = Math.max(maximum, value)
         }
         tempValues[tempCount] = value
         tempWeights[tempCount] = weight
@@ -123,7 +138,7 @@ class TDigest implements Serializable {
             double q1 = (weightSoFar + proposedWeight) / totalWeight
 
             double minQ = Math.min((double) (q0 * (1.0d - q0)), (double) (q1 * (1.0d - q1)))
-            double limit = (4.0d * totalWeight * minQ) / compression
+            double limit = (4.0d * (totalWeight * minQ)) / compression
             if (limit < 1.0d) limit = 1.0d
 
             if (proposedWeight <= limit) {
@@ -138,7 +153,7 @@ class TDigest implements Serializable {
     }
 
     double quantile(double q) {
-        if (q < 0.0d || q > 1.0d) {
+        if (!Double.isFinite(q) || q < 0.0d || q > 1.0d) {
             throw new IllegalArgumentException("Percentile fraction q must be between 0 and 1: ${q}")
         }
         if (tempCount > 0) {
@@ -147,6 +162,8 @@ class TDigest implements Serializable {
         if (centroids.isEmpty()) {
             return Double.NaN
         }
+        if (extremaKnown && q == 0.0d) return minimum
+        if (extremaKnown && q == 1.0d) return maximum
         if (centroids.size() == 1) {
             return centroids.get(0).mean
         }
@@ -179,12 +196,26 @@ class TDigest implements Serializable {
     }
 
     void merge(TDigest other) {
-        if (other == null) return
-        if (other.tempCount > 0) {
-            other.compress()
+        if (other == null || other.totalWeight == 0.0d) return
+        // Reject an overflowing merge before compressing or modifying either
+        // sketch's logical observations.
+        if (!Double.isFinite(totalWeight + other.totalWeight)) {
+            throw new IllegalArgumentException("Merged observation weight overflow")
         }
+        boolean known = (totalWeight == 0.0d || extremaKnown) && other.extremaKnown
+        double mergedMin = totalWeight == 0.0d ? other.minimum : Math.min(minimum, other.minimum)
+        double mergedMax = totalWeight == 0.0d ? other.maximum : Math.max(maximum, other.maximum)
+        if (other.tempCount > 0) other.compress()
+        // Self-merge and auto-compression must not mutate the iterator.
+        List<Centroid> snapshot = new ArrayList<Centroid>(other.centroids.size())
         for (Centroid c : other.centroids) {
-            add(c.mean, c.weight)
+            snapshot.add(new Centroid(c.mean, c.weight))
+        }
+        for (Centroid c : snapshot) add(c.mean, c.weight)
+        extremaKnown = known
+        if (known) {
+            minimum = mergedMin
+            maximum = mergedMax
         }
     }
 
