@@ -410,4 +410,65 @@ class AnalyticsSpec extends Specification {
             assert saturated.cardinality() == Long.MAX_VALUE
         }
     }
+
+    def "TDigest retains exact observed extrema through fractional compression and merging"() {
+        given:
+        TDigest left = new TDigest(0.1d)
+        TDigest right = new TDigest(0.1d)
+        [-9.0d, 3.0d, 12.0d, 30.0d].each { left.add(it as double, 0.25d) }
+        [-100.0d, 70.0d, 120.0d].each { right.add(it as double, 0.25d) }
+
+        when:
+        left.compress()
+        right.compress()
+
+        then:
+        left.quantile(0.0d) == -9.0d
+        left.quantile(1.0d) == 30.0d
+        right.quantile(0.0d) == -100.0d
+        right.quantile(1.0d) == 120.0d
+
+        when:
+        left.merge(right)
+
+        then:
+        left.getTotalWeight() == 1.75d
+        left.quantile(0.0d) == -100.0d
+        left.quantile(1.0d) == 120.0d
+        left.quantile(0.01d) <= left.quantile(0.5d)
+        left.quantile(0.5d) <= left.quantile(0.99d)
+        right.getTotalWeight() == 0.75d
+
+        when:
+        left.merge(left)
+
+        then:
+        left.getTotalWeight() == 3.5d
+        left.quantile(0.0d) == -100.0d
+        left.quantile(1.0d) == 120.0d
+    }
+
+    def "TDigest rejects undefined percentile and overflowing merge before changing the destination"() {
+        given:
+        TDigest a = new TDigest()
+        TDigest b = new TDigest()
+        a.add(-2.0d, Double.MAX_VALUE)
+        b.add(8.0d, Double.MAX_VALUE)
+
+        when:
+        a.quantile(Double.NaN)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        when:
+        a.merge(b)
+
+        then:
+        thrown(IllegalArgumentException)
+        a.getTotalWeight() == Double.MAX_VALUE
+        a.quantile(0.0d) == -2.0d
+        a.quantile(1.0d) == -2.0d
+    }
+
 }
